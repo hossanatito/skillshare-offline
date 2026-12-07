@@ -183,6 +183,11 @@ func TestValidate(t *testing.T) {
 		"no pieces":          func(s *Settings) { s.ParallelSegments = -1 },
 		"impossible quality": func(s *Settings) { s.DefaultQuality = "hd" },
 		"unknown look":       func(s *Settings) { s.Theme = "sepia" },
+		"crawling limit":     func(s *Settings) { s.SpeedLimit = 1000 },
+		"negative limit":     func(s *Settings) { s.SpeedLimit = -1 },
+		"no start time":      func(s *Settings) { s.Schedule, s.ScheduleStart = true, "" },
+		"bad end time":       func(s *Settings) { s.Schedule, s.ScheduleEnd = true, "25:00" },
+		"empty window":       func(s *Settings) { s.Schedule, s.ScheduleEnd = true, s.ScheduleStart },
 	}
 	for name, change := range bad {
 		s := Default()
@@ -193,6 +198,19 @@ func TestValidate(t *testing.T) {
 	}
 
 	s := Default()
+	s.SpeedLimit, s.Schedule = 2<<20, true
+	if err := s.Validate(); err != nil {
+		t.Errorf("a limit and a schedule should be accepted: %v", err)
+	}
+	if w := s.Window(); w == nil || w.String() != "01:00 to 07:00" {
+		t.Errorf("Window() = %v, want 01:00 to 07:00", w)
+	}
+	s.Schedule = false
+	if w := s.Window(); w != nil {
+		t.Errorf("Window() with no schedule = %v, want nil", w)
+	}
+
+	s = Default()
 	s.DefaultQuality = "1080p"
 	if err := s.Validate(); err != nil {
 		t.Errorf("1080p should be accepted: %v", err)

@@ -27,6 +27,8 @@ type fakeCDN struct {
 	files    map[string][]byte
 	delays   map[string]time.Duration
 	requests []string
+	// onRequest, if set, is told of each request before it is answered.
+	onRequest func(path string)
 }
 
 func newFakeCDN(t *testing.T) *fakeCDN {
@@ -37,7 +39,11 @@ func newFakeCDN(t *testing.T) *fakeCDN {
 		body, ok := cdn.files[r.URL.Path]
 		delay := cdn.delays[r.URL.Path]
 		cdn.requests = append(cdn.requests, r.URL.Path)
+		hook := cdn.onRequest
 		cdn.mu.Unlock()
+		if hook != nil {
+			hook(r.URL.Path)
+		}
 		if !ok {
 			http.NotFound(w, r)
 			return

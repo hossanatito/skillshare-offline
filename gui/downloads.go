@@ -118,6 +118,7 @@ func (s *Service) runClass(ctx context.Context, class *app.Class, o app.Options,
 		return app.Result{}, redact.Error(err)
 	}
 	o.Cookies = cookies
+	o.Limiter = s.limiter
 
 	if err := class.Prepare(); err != nil {
 		return app.Result{}, redact.Error(fmt.Errorf("failed to create course directory: %w", err))

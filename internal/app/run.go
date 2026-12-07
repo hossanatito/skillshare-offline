@@ -67,7 +67,7 @@ func (c *Class) Run(ctx context.Context, client *skillshare.Client, o Options, r
 		}
 
 		rep.Log(LevelInfo, "Fetching resources...")
-		res.ResourcesFailed = downloadResources(ctx, client, targetURL, resourceDir, o.Cookies, &rep)
+		res.ResourcesFailed = downloadResources(ctx, client, targetURL, resourceDir, o.Cookies, o.Limiter, &rep)
 
 		if empty, _ := os.ReadDir(resourceDir); len(empty) == 0 {
 			os.Remove(resourceDir)
@@ -98,6 +98,7 @@ func (c *Class) Run(ctx context.Context, client *skillshare.Client, o Options, r
 		SegmentConcurrency: segments,
 		HTTPClient:         videoHTTPClient,
 		FFmpegPath:         o.FFmpeg,
+		Limiter:            o.Limiter,
 		Progress: func(p cloudflare.VideoProgress) {
 			rep.Progress(Progress{
 				Number:        numbers[p.OutputPath],
@@ -310,4 +311,25 @@ func hasSubtitles(video string) bool {
 		}
 	}
 	return false
+}
+
+// DiscardPieces removes what paused downloads kept in a class folder (see
+// cloudflare.ErrPaused), for a class that won't be resumed.
+func DiscardPieces(dir string) error {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return err
+	}
+	var first error
+	for _, e := range entries {
+		if e.IsDir() && strings.HasPrefix(e.Name(), ".segments_") {
+			if err := os.RemoveAll(filepath.Join(dir, e.Name())); err != nil && first == nil {
+				first = err
+			}
+		}
+	}
+	return first
 }

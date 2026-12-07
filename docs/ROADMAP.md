@@ -15,7 +15,7 @@ The plan for the Windows desktop app (`gui/`) and the download code it shares wi
 | ----- | ----- | -------- | ------ |
 | 1 | Quick wins | Notifications, retry failed lessons, theme setting, keyboard shortcuts, start with Windows | Built; to be checked on Windows |
 | 2 | Watch offline | Library and player, subtitles, playlist export | Built; to be checked on Windows |
-| 3 | Control downloads | Pause and resume, speed limit, scheduled downloads | Not started |
+| 3 | Control downloads | Pause and resume, speed limit, scheduled downloads | Built; to be checked on Windows |
 | 4 | Get classes in faster | Add many at once, whole teacher or saved list, check for new lessons, easier sign-in | Not started |
 | 5 | Organise the list | Search, filter and sort, class thumbnails, storage view | Not started |
 
@@ -119,26 +119,31 @@ Write `playlist.m3u8` in each class folder, listing its lessons in order with th
 
 Three features that all change how `internal/queue` and the downloader run, so they are built and tested together.
 
-### - [ ] 3.1 Pause and resume
+- [ ] **Checked on Windows.** Every feature below is built and its Go tests pass (the queue's with the race detector), and the page was tried in Chromium against a mock of the app. Still to do on a Windows machine: pause a class halfway through a long lesson, quit, start the app again and resume it, and see in the log that only the missing pieces are fetched; set a 1 MB/s limit with 2 videos at once and watch the speed shown; set the hours to start a few minutes from now and see a class wait, start, and pause when they end; try "Pause all" and "Resume all" in the tray; run the UI test. Tick this, and the phase, once that's done.
+
+### - [x] 3.1 Pause and resume
 
 Pause one class, or all of them, and pick up later where it stopped, without starting lessons again.
 
 - **Where:** a `paused` state in `internal/queue`. Pausing cancels the class's context but keeps its finished pieces; resuming starts it again, and the resume logic that already exists skips what is done. Pause/Resume buttons on the card, and "Pause all" in the tray menu.
 - **Done when:** pausing halfway through a lesson and resuming downloads only what was missing, and the paused state is kept across a restart.
+- **Built:** a `paused` state in `internal/queue` with `Pause`, `PauseAll` and `ResumeAll`; `Start` resumes. A pause stops the run's context with `cloudflare.ErrPaused` as its cause. The downloader then keeps the lesson's `.segments_<file>` folder, which any other stop removes, and the next run skips each piece already in it, so a lesson carries on from its last finished piece, not just from its last finished lesson. A `stream.txt` in that folder names the quality the pieces are from; pieces of another quality are thrown away. Cancelling or removing a paused class throws its pieces away. Closing the app pauses what was on its way, and the next start shows it paused. The card gets Pause, Resume and Cancel; the list gets "Pause all" / "Resume all" at the top; the tray menu gets both.
 
-### - [ ] 3.2 Download speed limit
+### - [x] 3.2 Download speed limit
 
 An optional cap on download speed (for example 2 MB/s), shared by every download at once.
 
 - **Where:** one shared rate limiter (`golang.org/x/time/rate`) wrapped around the readers in `internal/cloudflare`, with a `speedLimit` setting (0 means no limit) under Speed in Settings, and a `--limit-rate` flag for the CLI.
 - **Done when:** with a 1 MB/s cap, the total speed shown stays at about 1 MB/s whatever the number of parallel videos.
+- **Built:** `internal/throttle`, a small token bucket of our own instead of `x/time/rate` (it needs no new module, its rate changes while downloads run, and its tests run on a fake clock). One limiter is shared by the video pieces and the class resources of every download. Settings has "Speed limit" in MB/s under Speed (empty is none, 50 KB/s at least); the CLI takes `--limit-rate 2M` (also `500K`, `1.5MB`, plain bytes). Subtitles, which are tiny, aren't limited. On resume, the pieces kept from before count as done at once, so the first speed reading after a resume can be high.
 
-### - [ ] 3.3 Scheduled downloads
+### - [x] 3.3 Scheduled downloads
 
 "Only download between 01:00 and 07:00": classes started outside that window wait as queued and start on their own when it opens.
 
 - **Where:** a schedule setting (on/off, start time, end time) and a check in the queue's pump. An override button on a waiting class: "Start now anyway".
 - **Done when:** a class added at 22:00 waits, starts at 01:00, and pauses (using 3.1) at 07:00 if it isn't finished.
+- **Built:** `queue.Window` (`internal/queue/schedule.go`) and `Queue.SetSchedule`. Hours that end before they start go over midnight (22:00 to 06:00). A class started outside them stays queued with a "Scheduled" pill and "Starts at 01:00"; the pump looks at the clock every 30 seconds, and a run still going when the hours end keeps its pieces and goes back to waiting, then carries on when they start again. "Start now anyway" runs a class outside the hours. Classes waiting for the hours still wait after a restart. Settings has a Schedule group: on/off, From and Until.
 
 ---
 

@@ -3,6 +3,7 @@ package cloudflare
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -23,6 +24,7 @@ import (
 	"golang.org/x/sync/errgroup"
 
 	"github.com/hossanatito/skillshare-offline/internal/fsutil"
+	"github.com/hossanatito/skillshare-offline/internal/throttle"
 )
 
 // idleTimeout aborts a segment download when no data arrives for this long.
@@ -49,6 +51,16 @@ func CheckFFmpegAt(bin string) error {
 	return nil
 }
 
+// ErrPaused is the cause to cancel a download's context with to pause it
+// (see context.WithCancelCause). A paused video keeps the pieces it has
+// downloaded, and the next download of the same video starts from them.
+// Cancelled for any other cause, it leaves nothing behind.
+var ErrPaused = errors.New("paused")
+
+// streamFile, in a video's folder of pieces, names the stream they are from.
+// Pieces of another stream (another quality) are thrown away.
+const streamFile = "stream.txt"
+
 // DefaultSegmentConcurrency is how many segments of one video download at
 // once when Options.SegmentConcurrency is not set.
 const DefaultSegmentConcurrency = 4
@@ -59,6 +71,7 @@ type Downloader struct {
 	concurrency int
 	ffmpeg      string
 	progress    func(VideoProgress)
+	limiter     *throttle.Limiter
 }
 
 // Options configures a Downloader. The zero value is ready to use.
@@ -78,6 +91,10 @@ type Options struct {
 	// Progress, if set, is told how far each video is while it downloads.
 	// See VideoProgress.
 	Progress func(VideoProgress)
+
+	// Limiter, if set, caps how fast the pieces are read, together with
+	// everything else it limits.
+	Limiter *throttle.Limiter
 }
 
 // NewDownloader creates a Cloudflare Stream downloader. Its HTTP client uses
@@ -87,6 +104,7 @@ func NewDownloader(opts Options) *Downloader {
 		concurrency: opts.SegmentConcurrency,
 		ffmpeg:      opts.FFmpegPath,
 		progress:    opts.Progress,
+		limiter:     opts.Limiter,
 	}
 	if d.concurrency <= 0 {
 		d.concurrency = DefaultSegmentConcurrency
@@ -143,10 +161,16 @@ func (d *Downloader) DownloadVideo(ctx context.Context, manifestURL, outputPath 
 	outputDir := filepath.Dir(outputPath)
 	baseName := filepath.Base(outputPath)
 	segmentDir := filepath.Join(outputDir, fmt.Sprintf(".segments_%s", baseName))
-	if err := os.MkdirAll(segmentDir, 0o755); err != nil {
+	if err := keepPiecesOf(segmentDir, streamKey(variant)); err != nil {
 		return "", fmt.Errorf("failed to create output directory: %w", err)
 	}
-	defer os.RemoveAll(segmentDir)
+	saved := false
+	defer func() {
+		// Paused: the pieces stay for the next run. Otherwise they go.
+		if saved || !errors.Is(context.Cause(ctx), ErrPaused) {
+			os.RemoveAll(segmentDir)
+		}
+	}()
 
 	// tr follows the downloads so Options.Progress can be told how far they are.
 	var tr *tracker
@@ -206,7 +230,37 @@ func (d *Downloader) DownloadVideo(ctx context.Context, manifestURL, outputPath 
 	if err != nil {
 		return "", err
 	}
+	saved = true
 	return variant.Resolution, nil
+}
+
+// streamKey tells apart the streams a video's pieces may come from.
+func streamKey(v *m3u8.Variant) string {
+	key := fmt.Sprintf("%s %d %s", v.Resolution, v.Bandwidth, v.URI)
+	for _, alt := range v.Alternatives {
+		if alt != nil && alt.Type == "AUDIO" {
+			key += " audio:" + alt.URI
+			break
+		}
+	}
+	// Signed links change every time; the part before the query doesn't.
+	if i := strings.IndexByte(key, '?'); i >= 0 {
+		key = key[:i]
+	}
+	return key
+}
+
+// keepPiecesOf makes the folder of pieces ready for the stream key names:
+// pieces a paused download of the same stream left are kept, any others are
+// thrown away.
+func keepPiecesOf(dir, key string) error {
+	if old, err := os.ReadFile(filepath.Join(dir, streamFile)); err != nil || string(old) != key {
+		os.RemoveAll(dir)
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(dir, streamFile), []byte(key), 0o644)
 }
 
 // GetAvailableResolutions returns the video qualities offered for a
@@ -310,7 +364,7 @@ func (d *Downloader) downloadSegments(ctx context.Context, manifestURL, baseURL,
 	if mediaPlaylist.Map != nil {
 		initURL := resolveSegmentURL(baseURL, mediaPlaylist.Map.URI)
 		initPath = filepath.Join(outputDir, fmt.Sprintf("%s_init.mp4", typeStr))
-		if err := d.downloadFile(ctx, initURL, initPath, tr); err != nil {
+		if err := d.fetchPiece(ctx, initURL, initPath, tr); err != nil {
 			return nil, fmt.Errorf("failed to download init segment: %w", err)
 		}
 	}
@@ -322,7 +376,7 @@ func (d *Downloader) downloadSegments(ctx context.Context, manifestURL, baseURL,
 		}
 		segURL := resolveSegmentURL(baseURL, seg.URI)
 		localPath := filepath.Join(outputDir, fmt.Sprintf("%s_seg_%05d.ts", typeStr, idx))
-		if err := d.downloadFile(ctx, segURL, localPath, tr); err != nil {
+		if err := d.fetchPiece(ctx, segURL, localPath, tr); err != nil {
 			return "", err
 		}
 		return localPath, nil
@@ -388,6 +442,15 @@ func downloadInOrder(ctx context.Context, n, concurrency int, fetch func(ctx con
 	return paths, nil
 }
 
+// fetchPiece downloads one piece, unless a paused run already did.
+func (d *Downloader) fetchPiece(ctx context.Context, urlStr, path string, tr *tracker) error {
+	if fi, err := os.Stat(path); err == nil && fi.Mode().IsRegular() {
+		tr.kept(fi.Size())
+		return nil
+	}
+	return d.downloadFile(ctx, urlStr, path, tr)
+}
+
 func (d *Downloader) downloadFile(parent context.Context, urlStr, path string, tr *tracker) error {
 	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
@@ -407,7 +470,7 @@ func (d *Downloader) downloadFile(parent context.Context, urlStr, path string, t
 	body := fsutil.NewIdleTimeoutReader(resp.Body, idleTimeout, cancel)
 	defer body.Stop()
 
-	if err := fsutil.CopyToFileAtomic(path, tr.count(body)); err != nil {
+	if err := fsutil.CopyToFileAtomic(path, tr.count(d.limiter.Reader(parent, body))); err != nil {
 		if parent.Err() == nil && ctx.Err() != nil {
 			return fmt.Errorf("download stalled: no data for %s from %s", idleTimeout, urlStr)
 		}

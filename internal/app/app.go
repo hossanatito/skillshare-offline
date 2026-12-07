@@ -3,6 +3,8 @@
 // itself; it reports what happens through a Reporter.
 package app
 
+import "github.com/hossanatito/skillshare-offline/internal/throttle"
+
 // Level says how important a log message is.
 type Level int
 
@@ -150,6 +152,9 @@ type Options struct {
 	// FFmpeg is the ffmpeg executable that merges audio and video. Empty means
 	// ffmpeg from PATH.
 	FFmpeg string
+	// Limiter, if set, caps the speed of every download of the run, videos
+	// and resources together. It may be shared with other runs.
+	Limiter *throttle.Limiter
 }
 
 // Result counts what a run did.

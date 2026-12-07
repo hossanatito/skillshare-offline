@@ -98,6 +98,7 @@ Run `./skillshare-dl help` to list commands.
 | `--list-qualities` |       | List the qualities the class offers, then exit              | `false`         |
 | `--skip-videos`    |       | Skip video downloads (resources only)                       | `false`         |
 | `--skip-resources` |       | Skip class resources/attachments                            | `false`         |
+| `--limit-rate`     |       | Most download speed, all downloads together: `2M`, `500K`   | No limit        |
 | `--skip-subtitles` |       | Skip the subtitles saved next to each video                 | `false`         |
 | `--parallel-videos`   |  | Videos downloaded at once (1–8)                          | `2`             |
 | `--parallel-segments` |  | Pieces of each video downloaded at once (1–16)           | `4`             |
@@ -137,7 +138,9 @@ Classes go to `Videos\Skillshare` in your home folder unless you choose another 
 
 **ffmpeg** is needed to save videos, and it isn't part of the zip. Download it from [ffmpeg.org](https://ffmpeg.org/download.html), unpack it, and either put `ffmpeg.exe` next to `skillshare-dl-gui.exe` or choose it in the settings. Until then the app says so at the top of its window and saves only the resources of a class.
 
-**Closing the window** while classes are downloading hides it; the app carries on in the notification area next to the clock, where a click opens the window again and its menu stops everything or quits. Starting the app a second time opens the window of the one that is running. With nothing downloading, closing the window quits. Both can be changed in the settings.
+**Closing the window** while classes are downloading hides it; the app carries on in the notification area next to the clock, where a click opens the window again and its menu pauses, resumes or stops everything, or quits. Starting the app a second time opens the window of the one that is running. With nothing downloading, closing the window quits. Both can be changed in the settings.
+
+**Pause** a class to carry on later from where it stopped, even halfway through a lesson and after quitting the app; **Pause all** and **Resume all** are at the top of the list and in the tray menu. In the settings you can cap the **download speed** for all downloads together, and set **download hours** (say 01:00 to 07:00): a class started at another time waits for them, unless you press **Start now anyway**, and one still going when they end is paused until they start again.
 
 Other things worth knowing:
 

@@ -13,6 +13,7 @@ import (
 	"github.com/hossanatito/skillshare-offline/internal/cloudflare"
 	"github.com/hossanatito/skillshare-offline/internal/redact"
 	"github.com/hossanatito/skillshare-offline/internal/skillshare"
+	"github.com/hossanatito/skillshare-offline/internal/throttle"
 )
 
 type Config struct {
@@ -25,6 +26,7 @@ type Config struct {
 	SkipResources bool
 	SkipSubtitles bool
 	ListQualities bool
+	LimitRate     string
 
 	ParallelVideos   int
 	ParallelSegments int
@@ -46,6 +48,9 @@ func (c *Config) validate() error {
 	}
 	if _, err := cloudflare.ParseQuality(c.Quality); err != nil {
 		return err
+	}
+	if _, err := throttle.ParseRate(c.LimitRate); err != nil {
+		return fmt.Errorf("--limit-rate: %w", err)
 	}
 	return nil
 }
@@ -72,6 +77,7 @@ func (c *Config) Flags() *flag.FlagSet {
 	fs.BoolVar(&c.Verbose, "v", false, "enable verbose output (shorthand)")
 	fs.BoolVar(&c.SkipVideos, "skip-videos", false, "Skip video downloads")
 	fs.BoolVar(&c.SkipResources, "skip-resources", false, "Skip resource/attachment downloads")
+	fs.StringVar(&c.LimitRate, "limit-rate", "", "Most download speed per second, all downloads together, e.g. 2M or 500K (default: no limit)")
 	fs.BoolVar(&c.SkipSubtitles, "skip-subtitles", false, "Skip the subtitles saved next to each video")
 	return fs
 }
@@ -178,7 +184,9 @@ func runDownload(ctx context.Context, cfg Config) error {
 	}
 	printInfo(fmt.Sprintf("Output Dir: %s", class.Dir))
 
+	rate, _ := throttle.ParseRate(cfg.LimitRate) // checked by validate
 	res, err := class.Run(ctx, client, app.Options{
+		Limiter:          throttle.New(rate),
 		Cookies:          cookies,
 		Quality:          cfg.Quality,
 		SkipVideos:       cfg.SkipVideos,

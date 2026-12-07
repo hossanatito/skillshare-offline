@@ -193,6 +193,10 @@ function renderJobs() {
     }
     $("empty").hidden = jobs.length > 0;
     $("clear-history").disabled = jobs.length === 0;
+    // Pause all while something is on its way; resume all once it is all paused.
+    const active = jobs.some((j) => j.state === "running" || (j.state === "queued" && !j.waiting));
+    $("pause-all").hidden = !active;
+    $("resume-all").hidden = active || !jobs.some((j) => j.state === "paused");
     renderStats(jobs);
     $("empty-output").textContent = state.settings.outputDir;
 }
@@ -203,7 +207,7 @@ function renderStats(jobs) {
     $("nav-count").hidden = jobs.length === 0;
     $("nav-count").textContent = String(jobs.length);
     $("stat-classes").textContent = String(jobs.length);
-    $("stat-active").textContent = String(jobs.filter((j) => j.state === "running" || j.state === "queued").length);
+    $("stat-active").textContent = String(jobs.filter((j) => j.state === "running" || (j.state === "queued" && !j.waiting)).length);
     $("stat-done").textContent = String(jobs.filter((j) => j.state === "done").length);
     $("stat-lessons").textContent = String(jobs.reduce((n, j) => n + (j.lessonsDone || 0), 0));
 }
@@ -230,12 +234,14 @@ function cardHTML(job, draft) {
         : "";
     const initial = (job.title || "").trim().charAt(0).toUpperCase();
     const tile = `<span class="tile ${job.state}" aria-hidden="true">${initial ? esc(initial) : icon("link-simple")}</span>`;
-    let h = `<header class="card-head">${tile}<div class="card-title"><h2${fold}>${esc(job.title || job.url)}<span class="pill ${job.state}">${PILL[job.state]}</span></h2>` +
+    let h = `<header class="card-head">${tile}<div class="card-title"><h2${fold}>${esc(job.title || job.url)}<span class="pill ${job.state}${job.waiting ? " waiting" : ""}">${pillText(job)}</span></h2>` +
         (job.title ? `<p class="meta" title="${esc(job.dir)}"><span>${esc(job.teacher)}</span><span>${plural(lessons.filter((l) => l.hasVideo).length, "lesson")}</span><span>${esc(job.duration)}</span></p>` : "") +
         `</div><div class="card-actions">${actionsHTML(job, draft, pickable)}</div></header>`;
     if (job.error) h += `<p class="job-error">${esc(job.error)}</p>`;
     if (job.state === "loading") h += `<p class="status"><span class="spinner"></span>Reading the class…</p>`;
-    if (job.state === "queued") h += `<p class="status"><span class="spinner"></span>Waiting for the class before it…</p>`;
+    if (job.state === "queued" && job.waiting) h += `<p class="status">${icon("clock")}Waiting for the download hours. Starts at ${esc(job.opens)}.</p>`;
+    else if (job.state === "queued") h += `<p class="status"><span class="spinner"></span>Waiting for the class before it…</p>`;
+    if (job.state === "paused") h += `<p class="status">${icon("pause")}Paused. Resume carries on from where it stopped.</p>`;
     if (job.state === "running") h += `<div class="progress"><div class="bar indeterminate"><i></i></div><div class="progress-nums"><span class="done-text"></span><span><span class="speed"></span> <span class="eta"></span></span></div></div>`;
     if (lessons.length && job.state !== "ready") h += summaryHTML(job);
     if (lessons.length) h += `<div class="lessons">${lessons.map((l) => lessonHTML(l, job, draft, pickable)).join("")}</div>`;
@@ -244,12 +250,28 @@ function cardHTML(job, draft) {
     return h;
 }
 
-const PILL = { loading: "Reading", ready: "Ready", queued: "Queued", running: "Downloading", done: "Finished", cancelled: "Stopped", failed: "Failed" };
+const PILL = { loading: "Reading", ready: "Ready", queued: "Queued", running: "Downloading", paused: "Paused", done: "Finished", cancelled: "Stopped", failed: "Failed" };
+
+function pillText(job) {
+    if (job.state === "running" && job.pausing) return "Pausing…";
+    if (job.state === "queued" && job.waiting) return "Scheduled";
+    return PILL[job.state];
+}
 
 function actionsHTML(job, draft, pickable) {
     const b = [];
+    if (job.state === "queued" && job.waiting) {
+        b.push(`<button class="primary" data-do="start-now" title="Download this class now, outside the download hours">${icon("play")}Start now anyway</button>`);
+    }
+    if (job.state === "paused") {
+        b.push(`<button class="primary" data-do="resume">${icon("play")}Resume</button>`);
+    }
     if (job.state === "queued" || job.state === "running") {
-        b.push(`<button data-do="cancel"${job.cancelling ? " disabled" : ""}>${icon("stop")}${job.cancelling ? "Stopping…" : "Cancel"}</button>`);
+        const busy = job.cancelling || job.pausing;
+        b.push(`<button data-do="pause"${busy ? " disabled" : ""}>${icon("pause")}${job.pausing ? "Pausing…" : "Pause"}</button>`);
+    }
+    if (job.state === "queued" || job.state === "running" || job.state === "paused") {
+        b.push(`<button data-do="cancel"${job.cancelling ? " disabled" : ""} title="Stop, and throw away the part of a lesson that was on its way">${icon("stop")}${job.cancelling ? "Stopping…" : "Cancel"}</button>`);
     }
     if (pickable) {
         let label, disabled, retrying = false, secondary = "";
@@ -280,7 +302,7 @@ function actionsHTML(job, draft, pickable) {
         b.push(`<button data-do="watch" title="Watch this class in the library">${icon("play")}Watch</button>`);
     }
     // The folder exists once a download has started in it.
-    if (job.lessons.length && ["running", "done", "cancelled", "failed"].includes(job.state)) b.push(`<button data-do="folder">${icon("folder-open")}Open folder</button>`);
+    if (job.lessons.length && ["running", "paused", "done", "cancelled", "failed"].includes(job.state)) b.push(`<button data-do="folder">${icon("folder-open")}Open folder</button>`);
     if (job.state !== "queued" && job.state !== "running") b.push(`<button class="ghost" data-do="remove" title="Take this class off the list. Its files stay.">${icon("trash")}Remove</button>`);
     return b.join("");
 }
@@ -470,7 +492,15 @@ const copySettings = (s) => ({
     theme: s.theme ?? "",
     startWithWindows: !!s.startWithWindows,
     subtitles: !!s.subtitles,
+    speedLimit: s.speedLimit ?? 0,
+    schedule: !!s.schedule,
+    scheduleStart: s.scheduleStart || "01:00",
+    scheduleEnd: s.scheduleEnd || "07:00",
 });
+
+// The speed limit is kept in bytes a second and shown in MB/s.
+const MB = 1024 * 1024;
+const limitText = (bps) => (bps > 0 ? String(Math.round((bps / MB) * 100) / 100) : "");
 
 function fillSettings() {
     const s = state.settings;
@@ -483,6 +513,11 @@ function fillSettings() {
     $("s-tray").checked = !!s.closeToTray;
     $("s-notify").checked = !!s.notify;
     $("s-subtitles").checked = !!s.subtitles;
+    if (document.activeElement !== $("s-limit")) $("s-limit").value = limitText(s.speedLimit);
+    $("s-schedule").checked = !!s.schedule;
+    if (document.activeElement !== $("s-schedule-start")) $("s-schedule-start").value = s.scheduleStart || "01:00";
+    if (document.activeElement !== $("s-schedule-end")) $("s-schedule-end").value = s.scheduleEnd || "07:00";
+    for (const id of ["s-schedule-start", "s-schedule-end"]) $(id).disabled = !s.schedule;
     $("s-autostart").checked = !!s.startWithWindows;
     for (const radio of document.querySelectorAll('input[name="theme"]')) radio.checked = radio.value === (s.theme ?? "");
 
@@ -562,6 +597,8 @@ function wireBanners() {
     };
     $("empty-cookies").addEventListener("click", () => act(DOERS["pick-cookies"]));
     $("clear-history").addEventListener("click", () => act(clearHistory));
+    $("pause-all").addEventListener("click", () => act(() => Service.PauseAll()));
+    $("resume-all").addEventListener("click", () => act(() => Service.ResumeAll()));
     $("log-folder").addEventListener("click", () => act(() => Service.OpenLogFolder()));
 }
 
@@ -611,6 +648,9 @@ function wireJobs() {
                     break;
                 }
                 case "cancel": await Service.Cancel([job.id]); break;
+                case "pause": await Service.Pause([job.id]); break;
+                case "resume": await Service.Start([job.id]); break;
+                case "start-now": await Service.StartNow([job.id]); break;
                 case "remove": await Service.Remove([job.id]); break;
                 case "folder": await Service.OpenFolder(job.id); break;
                 case "watch": await openFolder(folderOf(job.dir)); break;
@@ -720,6 +760,14 @@ function wireSettings() {
     $("s-notify").addEventListener("change", (event) => save({ notify: event.target.checked })());
     $("s-subtitles").addEventListener("change", (event) => save({ subtitles: event.target.checked })());
     $("s-autostart").addEventListener("change", (event) => save({ startWithWindows: event.target.checked })());
+    $("s-limit").addEventListener("change", (event) => {
+        const mb = Number(event.target.value.trim() || 0);
+        if (!(mb >= 0)) return change(() => { throw new Error("The speed limit is a number of MB a second, or empty for none."); });
+        save({ speedLimit: Math.round(mb * MB) })();
+    });
+    $("s-schedule").addEventListener("change", (event) => save({ schedule: event.target.checked })());
+    $("s-schedule-start").addEventListener("change", (event) => event.target.value && save({ scheduleStart: event.target.value })());
+    $("s-schedule-end").addEventListener("change", (event) => event.target.value && save({ scheduleEnd: event.target.value })());
     for (const radio of document.querySelectorAll('input[name="theme"]')) {
         radio.addEventListener("change", () => {
             applyTheme(radio.value); // at once, not when the app answers

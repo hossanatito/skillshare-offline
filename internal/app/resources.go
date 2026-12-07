@@ -16,6 +16,7 @@ import (
 	"github.com/hossanatito/skillshare-offline/internal/fsutil"
 	"github.com/hossanatito/skillshare-offline/internal/redact"
 	"github.com/hossanatito/skillshare-offline/internal/skillshare"
+	"github.com/hossanatito/skillshare-offline/internal/throttle"
 )
 
 // resourceIdleTimeout aborts a resource download when no data arrives for
@@ -42,7 +43,7 @@ func newResourceHTTPClient(transport http.RoundTripper) *http.Client {
 
 // downloadResources saves the project instructions and attachments and
 // returns how many of them failed.
-func downloadResources(ctx context.Context, client *skillshare.Client, webURL, resourceDir, cookies string, rep Reporter) int {
+func downloadResources(ctx context.Context, client *skillshare.Client, webURL, resourceDir, cookies string, limiter *throttle.Limiter, rep Reporter) int {
 	guide, err := client.FetchProjectGuide(ctx, webURL)
 	if err != nil {
 		if ctx.Err() != nil {
@@ -101,7 +102,7 @@ func downloadResources(ctx context.Context, client *skillshare.Client, webURL, r
 		rep.Log(LevelInfo, fmt.Sprintf("Downloading Resource: %s (%s)", filename, att.Size))
 		rep.Resource(ResourceUpdate{Name: filename, Size: att.Size, State: ResourceDownloading})
 
-		if err := downloadFile(ctx, att.URL, outputPath, cookies); err != nil {
+		if err := downloadFile(ctx, att.URL, outputPath, cookies, limiter); err != nil {
 			if ctx.Err() != nil {
 				return failures
 			}
@@ -119,7 +120,7 @@ func downloadResources(ctx context.Context, client *skillshare.Client, webURL, r
 // downloadFile saves urlStr to outputPath. The file only appears at
 // outputPath once it is complete; a failed or interrupted download leaves
 // nothing behind, so the next run retries it.
-func downloadFile(ctx context.Context, urlStr, outputPath, cookies string) error {
+func downloadFile(ctx context.Context, urlStr, outputPath, cookies string, limiter *throttle.Limiter) error {
 	reqCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
@@ -145,7 +146,7 @@ func downloadFile(ctx context.Context, urlStr, outputPath, cookies string) error
 	body := fsutil.NewIdleTimeoutReader(resp.Body, resourceIdleTimeout, cancel)
 	defer body.Stop()
 
-	if err := fsutil.CopyToFileAtomic(outputPath, body); err != nil {
+	if err := fsutil.CopyToFileAtomic(outputPath, limiter.Reader(ctx, body)); err != nil {
 		if ctx.Err() == nil && reqCtx.Err() != nil {
 			return fmt.Errorf("download stalled: no data for %s", resourceIdleTimeout)
 		}

@@ -130,6 +130,8 @@ func newTray(app *application.App, svc *Service) *application.SystemTray {
 	menu := app.NewMenu()
 	menu.Add("Open Skillshare Offline").OnClick(func(*application.Context) { svc.showWindow() })
 	menu.AddSeparator()
+	menu.Add("Pause all downloads").OnClick(func(*application.Context) { svc.queue.PauseAll() })
+	menu.Add("Resume all").OnClick(func(*application.Context) { svc.queue.ResumeAll() })
 	menu.Add("Stop all downloads").OnClick(func(*application.Context) { svc.queue.CancelAll() })
 	menu.AddSeparator()
 	menu.Add("Quit").OnClick(func(*application.Context) { svc.Quit() })

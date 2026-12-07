@@ -19,6 +19,7 @@ import (
 	"github.com/hossanatito/skillshare-offline/internal/library"
 	"github.com/hossanatito/skillshare-offline/internal/queue"
 	"github.com/hossanatito/skillshare-offline/internal/settings"
+	"github.com/hossanatito/skillshare-offline/internal/throttle"
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
@@ -35,6 +36,7 @@ type Service struct {
 	queue     *queue.Queue      // the classes to download
 	notes     *notifier         // shows Windows notifications; nil in tests
 	progress  *library.Progress // how far each lesson of the library was watched
+	limiter   *throttle.Limiter // the speed limit all downloads share
 	closing   atomic.Bool       // the app is quitting: what stops now is no news
 	pageReady atomic.Bool       // the page asked for its first picture, so it listens now
 	dirty     atomic.Bool       // the page's picture of the app is out of date
@@ -70,7 +72,9 @@ func newService() *Service {
 		s.logLine(app.LevelWarn, err.Error()+". The defaults are in use until the settings are saved.")
 	}
 
+	s.limiter = throttle.New(loaded.SpeedLimit)
 	s.queue = s.newQueue()
+	s.queue.SetSchedule(loaded.Window())
 	s.openProgress()
 	if path, err := settings.HistoryPath(); err == nil {
 		s.historyFile = path
@@ -107,6 +111,19 @@ func (s *Service) Configure(id string, sel queue.Selection) (queue.JobView, erro
 // Start puts jobs in line. One that is done, stopped or failed runs again
 // for the lessons that are not saved yet.
 func (s *Service) Start(ids []string) error { return s.queue.Start(ids...) }
+
+// StartNow starts jobs whatever the download hours say.
+func (s *Service) StartNow(ids []string) error { return s.queue.StartNow(ids...) }
+
+// Pause stops jobs so that they carry on later where they stopped: a
+// running one keeps the pieces it has.
+func (s *Service) Pause(ids []string) error { return s.queue.Pause(ids...) }
+
+// PauseAll pauses everything that is queued or downloading.
+func (s *Service) PauseAll() { s.queue.PauseAll() }
+
+// ResumeAll starts every paused class again.
+func (s *Service) ResumeAll() { s.queue.ResumeAll() }
 
 // Cancel stops jobs. A running one finishes the pieces it is on, leaving
 // nothing half-written behind.
@@ -230,6 +247,8 @@ func (s *Service) changeSettings(change func(*settings.Settings)) error {
 	s.mu.Lock()
 	s.settings, s.settingsProblem = st, ""
 	s.mu.Unlock()
+	s.limiter.SetRate(st.SpeedLimit)
+	s.queue.SetSchedule(st.Window())
 	s.dirty.Store(true)
 	return nil
 }

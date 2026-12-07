@@ -21,6 +21,8 @@ import folderOpen from "@phosphor-icons/core/assets/regular/folder-open.svg?raw"
 import gearSix from "@phosphor-icons/core/assets/regular/gear-six.svg?raw";
 import info from "@phosphor-icons/core/assets/regular/info.svg?raw";
 import linkSimple from "@phosphor-icons/core/assets/regular/link-simple.svg?raw";
+import clock from "@phosphor-icons/core/assets/regular/clock.svg?raw";
+import pause from "@phosphor-icons/core/assets/regular/pause.svg?raw";
 import paperclip from "@phosphor-icons/core/assets/regular/paperclip.svg?raw";
 import stack from "@phosphor-icons/core/assets/regular/stack.svg?raw";
 import stop from "@phosphor-icons/core/assets/regular/stop.svg?raw";
@@ -49,6 +51,8 @@ const ICONS = {
     "gear-six": gearSix,
     info,
     "link-simple": linkSimple,
+    clock,
+    pause,
     paperclip,
     stack,
     stop,

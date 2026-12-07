@@ -12,6 +12,7 @@ import (
 	"github.com/hossanatito/skillshare-offline/internal/app"
 	"github.com/hossanatito/skillshare-offline/internal/cloudflare"
 	"github.com/hossanatito/skillshare-offline/internal/fsutil"
+	"github.com/hossanatito/skillshare-offline/internal/queue"
 )
 
 // Settings are what the desktop app remembers between launches.
@@ -45,7 +46,20 @@ type Settings struct {
 	// StartWithWindows starts the app, in the tray, when the user signs in
 	// to Windows.
 	StartWithWindows bool `json:"startWithWindows,omitempty"`
+	// SpeedLimit caps how fast all downloads together may go, in bytes a
+	// second; 0 is no limit.
+	SpeedLimit int64 `json:"speedLimit,omitempty"`
+	// Schedule lets downloads run only from ScheduleStart to ScheduleEnd,
+	// times of day like "01:00". A class started outside that time waits
+	// for it.
+	Schedule      bool   `json:"schedule,omitempty"`
+	ScheduleStart string `json:"scheduleStart"`
+	ScheduleEnd   string `json:"scheduleEnd"`
 }
+
+// MinSpeedLimit is the lowest speed limit there can be, 50 KB a second:
+// below it a lesson would take hours.
+const MinSpeedLimit = 50 << 10
 
 // The looks the window can have.
 const (
@@ -122,6 +136,8 @@ func Default() Settings {
 		CloseToTray:      true,
 		Notify:           true,
 		Subtitles:        true,
+		ScheduleStart:    "01:00",
+		ScheduleEnd:      "07:00",
 	}
 	s.OutputDir, _ = DefaultOutputDir()
 	return s
@@ -192,5 +208,30 @@ func (s Settings) Validate() error {
 	default:
 		return fmt.Errorf("the look must be light, dark or the system's, not %q", s.Theme)
 	}
+	if s.SpeedLimit != 0 && s.SpeedLimit < MinSpeedLimit {
+		return fmt.Errorf("the speed limit must be at least 50 KB a second, or none")
+	}
+	if s.Schedule {
+		w, err := queue.ParseWindow(s.ScheduleStart, s.ScheduleEnd)
+		if err != nil {
+			return err
+		}
+		if w.Start == w.End {
+			return fmt.Errorf("the download hours must start and end at different times")
+		}
+	}
 	return nil
+}
+
+// Window is the time of day downloads may run, or nil when that is any
+// time.
+func (s Settings) Window() *queue.Window {
+	if !s.Schedule {
+		return nil
+	}
+	w, err := queue.ParseWindow(s.ScheduleStart, s.ScheduleEnd)
+	if err != nil || w.Start == w.End {
+		return nil
+	}
+	return &w
 }

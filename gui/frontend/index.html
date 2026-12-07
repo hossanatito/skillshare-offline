@@ -59,9 +59,16 @@
                         <h1 id="classes-title">Your classes</h1>
                         <p class="sub">Save classes to your computer and watch them anywhere, even offline.</p>
                     </div>
-                    <button id="clear-history" class="ghost" type="button" disabled
-                            title="Takes every class off the list. The files that were downloaded stay.">
-                        <i data-icon="broom"></i>Clear history</button>
+                    <div class="top-actions">
+                        <button id="pause-all" class="ghost" type="button" hidden
+                                title="Stops every download so it can carry on later from where it is.">
+                            <i data-icon="pause"></i>Pause all</button>
+                        <button id="resume-all" class="ghost" type="button" hidden>
+                            <i data-icon="play"></i>Resume all</button>
+                        <button id="clear-history" class="ghost" type="button" disabled
+                                title="Takes every class off the list. The files that were downloaded stay.">
+                            <i data-icon="broom"></i>Clear history</button>
+                    </div>
                 </header>
 
                 <form id="add-form" class="add" autocomplete="off">
@@ -245,15 +252,49 @@
                         <h2>Speed</h2>
                         <p>More is faster until the connection or Skillshare says otherwise. 2 and 4 is a safe choice.</p>
                     </div>
-                    <div class="group-body numbers">
-                        <div class="field">
-                            <label for="s-videos">Videos at once</label>
-                            <input id="s-videos" type="number" min="1" max="8" step="1"/>
+                    <div class="group-body">
+                        <div class="numbers">
+                            <div class="field">
+                                <label for="s-videos">Videos at once</label>
+                                <input id="s-videos" type="number" min="1" max="8" step="1"/>
+                            </div>
+                            <div class="field">
+                                <label for="s-segments">Pieces per video</label>
+                                <input id="s-segments" type="number" min="1" max="16" step="1"/>
+                            </div>
+                            <div class="field">
+                                <label for="s-limit">Speed limit</label>
+                                <div class="unit">
+                                    <input id="s-limit" type="number" min="0" max="1000" step="0.5" placeholder="None"/>
+                                    <span>MB/s</span>
+                                </div>
+                            </div>
                         </div>
-                        <div class="field">
-                            <label for="s-segments">Pieces per video</label>
-                            <input id="s-segments" type="number" min="1" max="16" step="1"/>
+                        <p class="help">The speed limit is for all downloads together, so the rest of the house still gets some internet. Leave it empty for none.</p>
+                    </div>
+                </section>
+
+                <section class="group">
+                    <div class="group-head">
+                        <h2>Schedule</h2>
+                        <p>Download only at night, or whenever the connection is free. A class started at another time waits for these hours.</p>
+                    </div>
+                    <div class="group-body">
+                        <label class="check">
+                            <input id="s-schedule" type="checkbox"/>
+                            Download only between these hours
+                        </label>
+                        <div class="numbers schedule-times">
+                            <div class="field">
+                                <label for="s-schedule-start">From</label>
+                                <input id="s-schedule-start" type="time" step="60"/>
+                            </div>
+                            <div class="field">
+                                <label for="s-schedule-end">Until</label>
+                                <input id="s-schedule-end" type="time" step="60"/>
+                            </div>
                         </div>
+                        <p class="help">A download still going when the hours end is paused, and carries on when they start again.</p>
                     </div>
                 </section>
 

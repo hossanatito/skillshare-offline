@@ -97,8 +97,8 @@ func TestPage(t *testing.T) {
 		// A class whose lessons can be ticked also offers to tick them all.
 		const ticks = "Tick all|Untick all"
 		for i, want := range []string{
-			"Download 3 lessons|Watch|Remove|" + ticks, "Cancel|Watch|Open folder", "Retry 1 failed lesson|Watch|Open folder|Remove|" + ticks,
-			"Download 2 lessons|Watch|Open folder|Remove|" + ticks, "Cancel", "Remove", "Try again|Remove",
+			"Download 3 lessons|Watch|Remove|" + ticks, "Pause|Cancel|Watch|Open folder", "Retry 1 failed lesson|Watch|Open folder|Remove|" + ticks,
+			"Download 2 lessons|Watch|Open folder|Remove|" + ticks, "Pause|Cancel", "Remove", "Try again|Remove",
 		} {
 			if i >= len(buttons) {
 				t.Fatalf("card %d is missing; there are %d", i+1, len(buttons))
@@ -198,7 +198,7 @@ func TestPage(t *testing.T) {
 		st.Jobs[1].Cancelling = true
 		u.show(t, st, `text(button(card(2), "cancel")) === "Stopping…"`)
 		got := u.object(t, `return {buttons: labels(card(2)), pill: text(q(".pill", card(2)))}`)
-		u.want(t, got, "buttons", []any{"Stopping… (off)", "Watch", "Open folder"}, "pill", "Downloading")
+		u.want(t, got, "buttons", []any{"Pause (off)", "Stopping… (off)", "Watch", "Open folder"}, "pill", "Downloading")
 		u.scroll(t, 3)
 		u.shoot(t, "05-finished-and-stopped")
 	})
@@ -738,6 +738,10 @@ func registerAppMethodIDs() {
 	application.RegisterBindingMethodID((*Service).Add, id("Add"))
 	application.RegisterBindingMethodID((*Service).Configure, id("Configure"))
 	application.RegisterBindingMethodID((*Service).Start, id("Start"))
+	application.RegisterBindingMethodID((*Service).StartNow, id("StartNow"))
+	application.RegisterBindingMethodID((*Service).Pause, id("Pause"))
+	application.RegisterBindingMethodID((*Service).PauseAll, id("PauseAll"))
+	application.RegisterBindingMethodID((*Service).ResumeAll, id("ResumeAll"))
 	application.RegisterBindingMethodID((*Service).Cancel, id("Cancel"))
 	application.RegisterBindingMethodID((*Service).Remove, id("Remove"))
 	application.RegisterBindingMethodID((*Service).ClearHistory, id("ClearHistory"))

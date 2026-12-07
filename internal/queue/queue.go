@@ -52,6 +52,9 @@ const (
 	JobDone JobState = "done"
 	// JobCancelled means the run was stopped before it was finished.
 	JobCancelled JobState = "cancelled"
+	// JobPaused means the run was stopped to be resumed later: the lesson it
+	// was on keeps the pieces it had, and Start carries on from there.
+	JobPaused JobState = "paused"
 	// JobFailed means the class could not be loaded or the run could not
 	// start; JobView.Error says why.
 	JobFailed JobState = "failed"
@@ -108,8 +111,15 @@ type JobView struct {
 	URL   string   `json:"url"`
 	State JobState `json:"state"`
 	// Cancelling says a running job was asked to stop and is finishing what
-	// it is doing.
+	// it is doing; Pausing, that it was asked to pause.
 	Cancelling bool `json:"cancelling"`
+	Pausing    bool `json:"pausing"`
+	// Waiting says a queued job waits for the download window to open (see
+	// Queue.SetSchedule), at Opens ("01:00"). StartNow says it was told to
+	// start whatever the time.
+	Waiting  bool   `json:"waiting"`
+	Opens    string `json:"opens,omitempty"`
+	StartNow bool   `json:"startNow"`
 	// Error says why the job failed, if it did.
 	Error string `json:"error,omitempty"`
 	// Collapsed says the window shows the class without its lessons.
@@ -192,9 +202,10 @@ type Hooks struct {
 	Changed func()
 	// Log receives the messages a run logs.
 	Log func(level app.Level, msg string)
-	// Finished is called once a run is over, however it ended (done, failed
-	// or cancelled), with the job as it ended. It is not called for a class
-	// that is only read, nor for one removed before it ran.
+	// Finished is called once a run is over (done, failed or cancelled), with
+	// the job as it ended. It is not called for a run that was paused, or
+	// stopped because its download window closed, nor for a class that is
+	// only read or removed before it ran.
 	Finished func(JobView)
 }
 
@@ -206,6 +217,12 @@ type Job struct {
 	State      JobState
 	Cancelling bool
 	Error      string
+
+	pausing      bool // asked to pause while running
+	scheduleStop bool // stopped because the download window closed
+	startNow     bool // runs whatever the download window says
+	waiting      bool // queued, waiting for the download window
+	opens        string
 	// Collapsed says the window shows the class without its lessons.
 	Collapsed bool
 	Class     *app.Class // nil until loaded
@@ -242,14 +259,17 @@ type Queue struct {
 	hooks Hooks
 	now   func() time.Time
 
-	mu      sync.Mutex
-	jobs    []*Job
-	nextID  int
-	active  *Job
-	stop    context.CancelFunc
-	pumping bool
-	worker  sync.WaitGroup
-	closed  bool
+	mu       sync.Mutex
+	jobs     []*Job
+	nextID   int
+	active   *Job
+	stop     context.CancelCauseFunc
+	pumping  bool
+	worker   sync.WaitGroup
+	closed   bool
+	schedule *Window       // nil: downloads run at any time
+	wake     chan struct{} // tells a waiting pump to look again
+	every    time.Duration // how often to look at the clock for the schedule
 }
 
 // New returns a queue that does its work through deps.
@@ -260,7 +280,28 @@ func New(deps Deps, hooks Hooks) *Queue {
 	if deps.Defaults == nil {
 		deps.Defaults = func() Defaults { return Defaults{} }
 	}
-	return &Queue{deps: deps, hooks: hooks, now: time.Now}
+	return &Queue{deps: deps, hooks: hooks, now: time.Now, wake: make(chan struct{}, 1), every: scheduleCheck}
+}
+
+// poke tells the pump to look at the list again, if it waits.
+func (q *Queue) poke() {
+	select {
+	case q.wake <- struct{}{}:
+	default:
+	}
+}
+
+// startPump starts the goroutine that runs the queued jobs, unless it runs.
+// The caller holds q.mu, so that Shutdown either sees the pump or runs
+// after it.
+func (q *Queue) startPump() {
+	if q.pumping {
+		q.poke()
+		return
+	}
+	q.pumping = true
+	q.worker.Add(1)
+	go q.pump()
 }
 
 func (q *Queue) changed() {
@@ -364,9 +405,20 @@ func (q *Queue) Configure(id string, sel Selection) (JobView, error) {
 	return view, nil
 }
 
-// Start queues jobs. A job that is done, cancelled or failed runs again for
-// the selected lessons that are not downloaded yet.
+// Start queues jobs. A paused job carries on where it stopped; one that is
+// done, cancelled or failed runs again for the selected lessons that are not
+// downloaded yet.
 func (q *Queue) Start(ids ...string) error {
+	return q.start(false, ids)
+}
+
+// StartNow queues jobs to run whatever the download window says, and lets a
+// job that waits for it go first.
+func (q *Queue) StartNow(ids ...string) error {
+	return q.start(true, ids)
+}
+
+func (q *Queue) start(now bool, ids []string) error {
 	q.mu.Lock()
 	if q.closed {
 		q.mu.Unlock()
@@ -382,20 +434,21 @@ func (q *Queue) Start(ids ...string) error {
 			}
 			continue
 		}
+		if now && !job.startNow {
+			job.startNow = true
+			changed = true
+		}
 		switch job.State {
-		case JobLoading, JobQueued, JobRunning:
+		case JobLoading, JobRunning:
 			// already on its way
+		case JobQueued:
 		default:
 			job.State, job.Cancelling = JobQueued, false
 			changed = true
 		}
 	}
-	if changed && !q.pumping {
-		// Started under the lock, so that Shutdown either sees the pump or
-		// runs after it.
-		q.pumping = true
-		q.worker.Add(1)
-		go q.pump()
+	if changed {
+		q.startPump()
 	}
 	q.mu.Unlock()
 
@@ -405,9 +458,68 @@ func (q *Queue) Start(ids ...string) error {
 	return firstErr
 }
 
-// Cancel stops jobs. A queued job is dropped; a running one finishes the
-// pieces it is on and stops, leaving nothing half-written behind.
+// Cancel stops jobs. A queued or paused job is dropped; a running one
+// finishes the pieces it is on and stops, leaving nothing half-written
+// behind.
 func (q *Queue) Cancel(ids ...string) error {
+	q.mu.Lock()
+	var firstErr error
+	changed := false
+	var discard []string
+	for _, id := range ids {
+		job := q.job(id)
+		if job == nil {
+			if firstErr == nil {
+				firstErr = ErrNotFound
+			}
+			continue
+		}
+		switch job.State {
+		case JobQueued:
+			job.State, job.waiting, job.startNow = JobCancelled, false, false
+			changed = true
+		case JobPaused:
+			job.State = JobCancelled
+			discard = append(discard, job.dir())
+			changed = true
+		case JobRunning:
+			if q.stop != nil && job == q.active {
+				q.stop(context.Canceled)
+			}
+			job.Cancelling, job.pausing, job.scheduleStop = true, false, false
+			changed = true
+		}
+	}
+	q.mu.Unlock()
+	discardPieces(discard)
+	if changed {
+		q.poke()
+		q.changed()
+	}
+	return firstErr
+}
+
+// discardPieces removes what paused runs kept in the class folders.
+func discardPieces(dirs []string) {
+	for _, dir := range dirs {
+		if dir != "" {
+			_ = app.DiscardPieces(dir)
+		}
+	}
+}
+
+// dir is the job's class folder, or "" when it isn't known.
+func (j *Job) dir() string {
+	if j.Class == nil {
+		return ""
+	}
+	return j.Class.Dir
+}
+
+// Pause stops jobs so that they can carry on later where they stopped. A
+// queued job is held back; a running one finishes the pieces it is on and
+// keeps them.
+func (q *Queue) Pause(ids ...string) error {
 	q.mu.Lock()
 	var firstErr error
 	changed := false
@@ -421,34 +533,78 @@ func (q *Queue) Cancel(ids ...string) error {
 		}
 		switch job.State {
 		case JobQueued:
-			job.State = JobCancelled
+			job.State, job.waiting, job.startNow = JobPaused, false, false
 			changed = true
 		case JobRunning:
-			if q.stop != nil && job == q.active {
-				q.stop()
+			if job.Cancelling || job.pausing {
+				continue
 			}
-			job.Cancelling = true
+			job.pausing = true
+			if q.stop != nil && job == q.active {
+				q.stop(cloudflare.ErrPaused)
+			}
 			changed = true
 		}
 	}
 	q.mu.Unlock()
 	if changed {
+		q.poke()
 		q.changed()
 	}
 	return firstErr
 }
 
-// CancelAll stops every queued and running job.
-func (q *Queue) CancelAll() {
+// PauseAll pauses every queued and running job.
+func (q *Queue) PauseAll() {
+	_ = q.Pause(q.ids(JobQueued, JobRunning)...)
+}
+
+// ResumeAll starts every paused job again.
+func (q *Queue) ResumeAll() {
+	if ids := q.ids(JobPaused); len(ids) > 0 {
+		_ = q.Start(ids...)
+	}
+}
+
+// ids lists the jobs in any of the states.
+func (q *Queue) ids(states ...JobState) []string {
 	q.mu.Lock()
+	defer q.mu.Unlock()
 	var ids []string
 	for _, j := range q.jobs {
-		if j.State == JobQueued || j.State == JobRunning {
-			ids = append(ids, j.ID)
+		for _, s := range states {
+			if j.State == s {
+				ids = append(ids, j.ID)
+				break
+			}
 		}
 	}
+	return ids
+}
+
+// SetSchedule sets the time of day downloads may run; nil is any time. A
+// job started outside the window waits, queued, until it opens, unless it
+// was started with StartNow; a run still going when the window closes is
+// paused and carries on when it opens again.
+func (q *Queue) SetSchedule(w *Window) {
+	q.mu.Lock()
+	if w != nil {
+		copied := *w
+		w = &copied
+	}
+	q.schedule = w
 	q.mu.Unlock()
-	if len(ids) > 0 {
+	q.poke()
+}
+
+// allowed reports whether a job may run at t. The caller holds q.mu.
+func (q *Queue) allowed(j *Job, t time.Time) bool {
+	return q.schedule == nil || j.startNow || q.schedule.Open(t)
+}
+
+// CancelAll stops every queued and running job.
+func (q *Queue) CancelAll() {
+	if ids := q.ids(JobQueued, JobRunning); len(ids) > 0 {
 		_ = q.Cancel(ids...)
 	}
 }
@@ -475,15 +631,19 @@ func (q *Queue) Remove(ids ...string) error {
 			remove[id] = true
 		}
 	}
+	var discard []string
 	kept := q.jobs[:0]
 	for _, j := range q.jobs {
 		if !remove[j.ID] {
 			kept = append(kept, j)
+		} else if j.State == JobPaused {
+			discard = append(discard, j.dir())
 		}
 	}
 	q.jobs = kept
 	removed := len(remove) > 0
 	q.mu.Unlock()
+	discardPieces(discard)
 	if removed {
 		q.changed()
 	}
@@ -529,20 +689,26 @@ func (q *Queue) Busy() bool {
 	return false
 }
 
-// Shutdown cancels every job and returns once the running download has
-// stopped, or when ctx is over.
+// Shutdown stops every job and returns once the running download has
+// stopped, or when ctx is over. What was on its way is paused, so the next
+// start can carry on from it; a job waiting for the download window stays
+// queued, and waits again after Restore.
 func (q *Queue) Shutdown(ctx context.Context) error {
 	q.mu.Lock()
 	q.closed = true
 	for _, j := range q.jobs {
-		if j.State == JobQueued {
-			j.State = JobCancelled
+		if j.State == JobQueued && !j.waiting {
+			j.State = JobPaused
+		}
+		if j.State == JobRunning && !j.Cancelling {
+			j.pausing = true
 		}
 	}
 	if q.stop != nil {
-		q.stop()
+		q.stop(cloudflare.ErrPaused)
 	}
 	q.mu.Unlock()
+	q.poke()
 
 	stopped := make(chan struct{})
 	go func() {
@@ -557,24 +723,63 @@ func (q *Queue) Shutdown(ctx context.Context) error {
 	}
 }
 
-// pump runs queued jobs, one at a time, until none is left.
+// pump runs queued jobs, one at a time, until none is left. Jobs waiting
+// for the download window keep it going: it looks at the clock now and then
+// until the window opens.
 func (q *Queue) pump() {
 	defer q.worker.Done()
 	for {
 		q.mu.Lock()
-		var job *Job
-		for _, j := range q.jobs {
-			if j.State == JobQueued {
-				job = j
-				break
-			}
-		}
-		if job == nil {
+		if q.closed {
+			// What waits for the window is kept as it is, to wait again
+			// after Restore.
 			q.pumping = false
 			q.mu.Unlock()
 			return
 		}
-		ctx, cancel := context.WithCancel(context.Background())
+		now := q.now()
+		var job *Job
+		queued, flipped := false, false
+		for _, j := range q.jobs {
+			wait := false
+			if j.State == JobQueued {
+				queued = true
+				wait = !q.allowed(j, now)
+				if !wait && job == nil {
+					job = j
+				}
+			}
+			opens := ""
+			if wait {
+				opens = clock(sinceMidnight(q.schedule.Opens(now)))
+			}
+			if j.waiting != wait || j.opens != opens {
+				j.waiting, j.opens, flipped = wait, opens, true
+			}
+		}
+		if job == nil {
+			if !queued {
+				q.pumping = false
+				q.mu.Unlock()
+				if flipped {
+					q.changed()
+				}
+				return
+			}
+			delay := min(q.schedule.Opens(now).Sub(now), q.every)
+			q.mu.Unlock()
+			if flipped {
+				q.changed()
+			}
+			timer := time.NewTimer(delay)
+			select {
+			case <-timer.C:
+			case <-q.wake:
+			}
+			timer.Stop()
+			continue
+		}
+		ctx, cancel := context.WithCancelCause(context.Background())
 		q.active, q.stop = job, cancel
 		job.State, job.Cancelling, job.Error = JobRunning, false, ""
 		q.mu.Unlock()
@@ -584,9 +789,37 @@ func (q *Queue) pump() {
 	}
 }
 
+// watchWindow pauses the running job when the download window closes, until
+// done is closed.
+func (q *Queue) watchWindow(job *Job, cancel context.CancelCauseFunc, done <-chan struct{}) {
+	tick := time.NewTicker(q.every)
+	defer tick.Stop()
+	for {
+		select {
+		case <-done:
+			return
+		case <-tick.C:
+		}
+		q.mu.Lock()
+		stop := job.State == JobRunning && !job.Cancelling && !job.pausing && !job.scheduleStop && !q.allowed(job, q.now())
+		if stop {
+			job.scheduleStop = true
+			cancel(cloudflare.ErrPaused)
+		}
+		q.mu.Unlock()
+		if stop {
+			q.changed()
+			return
+		}
+	}
+}
+
 // execute runs one job and records how it went.
-func (q *Queue) execute(ctx context.Context, job *Job, cancel context.CancelFunc) {
-	defer cancel()
+func (q *Queue) execute(ctx context.Context, job *Job, cancel context.CancelCauseFunc) {
+	defer cancel(nil)
+	watching := make(chan struct{})
+	defer close(watching)
+	go q.watchWindow(job, cancel, watching)
 
 	var result app.Result
 	err := q.ensureLoaded(ctx, job)
@@ -607,22 +840,39 @@ func (q *Queue) execute(ctx context.Context, job *Job, cancel context.CancelFunc
 
 	q.mu.Lock()
 	q.active, q.stop = nil, nil
-	job.Cancelling = false
 	job.Result = result
 	switch {
 	// Stopped before it was through, even if the run didn't notice.
 	case ctx.Err() != nil && (err != nil || job.undownloaded() > 0):
-		job.State = JobCancelled
+		switch {
+		case job.Cancelling:
+			job.State = JobCancelled
+		case job.scheduleStop:
+			job.State = JobQueued // waits for the window to open again
+		case job.pausing:
+			job.State = JobPaused
+		default:
+			job.State = JobCancelled
+		}
 	case err != nil:
 		job.State, job.Error = JobFailed, err.Error()
 	default:
 		job.State = JobDone
 	}
+	if job.State != JobQueued {
+		job.startNow = false
+	}
+	job.Cancelling, job.pausing, job.scheduleStop = false, false, false
 	job.finishRun()
 	view := job.view()
+	dir := job.dir()
 	q.mu.Unlock()
+	if view.State == JobCancelled {
+		// A pause asked for before the cancel kept pieces nobody will use.
+		discardPieces([]string{dir})
+	}
 	q.changed()
-	if q.hooks.Finished != nil {
+	if q.hooks.Finished != nil && view.State != JobPaused && view.State != JobQueued {
 		q.hooks.Finished(view)
 	}
 }
@@ -757,9 +1007,15 @@ func (j *Job) view() JobView {
 		URL:        j.URL,
 		State:      j.State,
 		Cancelling: j.Cancelling,
+		Pausing:    j.pausing,
+		Waiting:    j.waiting && j.State == JobQueued,
+		StartNow:   j.startNow,
 		Error:      j.Error,
 		Collapsed:  j.Collapsed,
 		Selection:  j.Selection,
+	}
+	if v.Waiting {
+		v.Opens = j.opens
 	}
 	if c := j.Class; c != nil {
 		v.ClassID, v.Title, v.Teacher = c.ID, c.Title, c.Teacher

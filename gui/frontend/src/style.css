@@ -128,7 +128,7 @@ code {
 :root[data-theme="light"] .backdrop::after { filter: invert(1); }
 
 /* ---------- controls ---------- */
-input[type="text"], input[type="number"], input:not([type]), select {
+input[type="text"], input[type="number"], input[type="time"], input:not([type]), select {
     font: inherit;
     color: var(--text);
     background: var(--field);
@@ -419,7 +419,10 @@ button:disabled { opacity: .42; cursor: default; }
 }
 .pill.running, .pill.done { background: var(--accent-soft); color: var(--accent-ink); }
 .pill.failed { background: var(--bad-soft); color: var(--bad); }
-.pill.cancelled { background: var(--warn-soft); color: var(--warn); }
+.pill.cancelled, .pill.paused { background: var(--warn-soft); color: var(--warn); }
+.pill.queued.waiting { background: var(--raise); color: var(--text); }
+.tile.paused { background: var(--warn-soft); color: var(--warn); }
+.status > .icon { width: 16px; height: 16px; margin-right: 8px; flex-shrink: 0; }
 
 .job-error { color: var(--bad); margin: 14px 0 0; overflow-wrap: anywhere; }
 .status { display: flex; align-items: center; margin: 14px 0 0; color: var(--muted); }
@@ -561,7 +564,7 @@ button:disabled { opacity: .42; cursor: default; }
 .help.ok { color: var(--ok); }
 .help.bad { color: var(--bad); }
 .status:empty { display: none; }
-.numbers { flex-direction: row; gap: 28px; }
+.numbers { display: flex; flex-direction: row; flex-wrap: wrap; gap: 28px; }
 .numbers input { display: block; width: 110px; margin-top: 8px; font-family: var(--mono); }
 
 /* A choice of three, side by side. */
@@ -893,3 +896,14 @@ kbd + kbd { margin-left: 0; }
     .bar.indeterminate > i { width: 100% !important; opacity: .35; }
     .card.running .lessons { scroll-behavior: auto; }
 }
+
+/* The buttons at the top of the list. */
+.top-actions { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+
+/* A number with its unit after it. */
+.unit { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.numbers .unit input { margin-top: 0; }
+.unit span { color: var(--muted); font-size: 13px; white-space: nowrap; }
+.numbers + .help { margin-top: -10px; }
+.schedule-times input { width: 150px; }
+.schedule-times input:disabled { opacity: .5; }
