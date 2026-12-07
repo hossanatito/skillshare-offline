@@ -2,6 +2,16 @@
 
 `skillshare-dl-gui.exe` is [skillshare-dl](../README.md) behind a window: a place to paste a class address, tick its lessons and watch it download. It adds nothing to the download itself, which lives in `internal/` and is shared with the command-line tool.
 
+## Keyboard shortcuts
+
+| Keys | Does |
+| ---- | ---- |
+| `Ctrl+V` (not in a field) | Adds the class whose address was copied |
+| `Ctrl+L` | Puts the cursor in the address box |
+| `Ctrl+,` | Opens Settings |
+| `Ctrl+1` | Goes back to the classes |
+| `Esc` | Leaves Settings, or closes the log |
+
 ## Building
 
 Needs Windows, Go, Node and the Wails CLI:
@@ -23,6 +33,8 @@ That puts `dist/skillshare-dl-gui-windows-amd64.exe` next to the command-line to
 | `events.go`      | Tells the page what changed, a few times a second at most, and asks GitHub about a newer version                 |
 | `history.go`     | Keeps the list of classes between starts, in `history.json` next to the settings, and puts it back                 |
 | `logging.go`     | The log file                                                                                                     |
+| `notify.go`      | The Windows notification when a class has finished, and what clicking it does                                    |
+| `autostart.go`   | Starting with Windows, through the user's `Run` key in the registry                                              |
 | `frontend/`      | The page: plain HTML, CSS and JavaScript, no framework                                                          |
 
 Two rules hold it together:

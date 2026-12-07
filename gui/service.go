@@ -32,6 +32,8 @@ type Service struct {
 
 	appDir    string       // where the program is; an ffmpeg beside it is used
 	queue     *queue.Queue // the classes to download
+	notes     *notifier    // shows Windows notifications; nil in tests
+	closing   atomic.Bool  // the app is quitting: what stops now is no news
 	pageReady atomic.Bool  // the page asked for its first picture, so it listens now
 	dirty     atomic.Bool  // the page's picture of the app is out of date
 	// historyFile is where the list of classes is kept between starts, and ""
@@ -206,12 +208,18 @@ func (s *Service) SaveSettings(st settings.Settings) error {
 // changeSettings changes the settings, checks them and saves them.
 func (s *Service) changeSettings(change func(*settings.Settings)) error {
 	s.mu.Lock()
-	st := s.settings
+	old := s.settings
+	st := old
 	change(&st)
 	s.mu.Unlock()
 
 	if err := st.Validate(); err != nil {
 		return err
+	}
+	if st.StartWithWindows != old.StartWithWindows {
+		if err := setStartWithWindows(st.StartWithWindows); err != nil {
+			return err
+		}
 	}
 	if err := st.Save(); err != nil {
 		return err
@@ -273,6 +281,7 @@ func (s *Service) Quit() {
 // shutdown cancels every job and waits for the running download to stop, for
 // at most half a minute.
 func (s *Service) shutdown() {
+	s.closing.Store(true)
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	if err := s.queue.Shutdown(ctx); err != nil {

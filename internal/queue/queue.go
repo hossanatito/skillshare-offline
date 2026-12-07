@@ -190,6 +190,10 @@ type Hooks struct {
 	Changed func()
 	// Log receives the messages a run logs.
 	Log func(level app.Level, msg string)
+	// Finished is called once a run is over, however it ended (done, failed
+	// or cancelled), with the job as it ended. It is not called for a class
+	// that is only read, nor for one removed before it ran.
+	Finished func(JobView)
 }
 
 // Job is one class in the list.
@@ -613,8 +617,12 @@ func (q *Queue) execute(ctx context.Context, job *Job, cancel context.CancelFunc
 		job.State = JobDone
 	}
 	job.finishRun()
+	view := job.view()
 	q.mu.Unlock()
 	q.changed()
+	if q.hooks.Finished != nil {
+		q.hooks.Finished(view)
+	}
 }
 
 // ensureLoaded reads the class' details if they aren't known, or are known

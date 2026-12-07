@@ -8,6 +8,8 @@ package main
 import (
 	"embed"
 	"log"
+	"os"
+	"slices"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
@@ -43,11 +45,21 @@ func main() {
 	log.Printf("Skillshare Offline %s is starting", version)
 
 	svc := newService()
+	svc.notes = newNotifier()
+	// Started by Windows at sign-in: the app waits in the tray.
+	hidden := slices.Contains(os.Args[1:], minimizedFlag)
+	if svc.settings.StartWithWindows {
+		// The app may have moved since it was added; Windows should find it.
+		if err := setStartWithWindows(true); err != nil {
+			log.Printf("Could not renew starting with Windows: %v", err)
+		}
+	}
 	app := application.New(application.Options{
 		Name:        "Skillshare Offline",
 		Description: "Skillshare Offline Downloader",
 		Services: []application.Service{
 			application.NewService(svc),
+			application.NewService(svc.notes),
 		},
 		Assets: application.AssetOptions{
 			Handler: application.AssetFileServerFS(assets),
@@ -68,8 +80,10 @@ func main() {
 		MinWidth:  860,
 		MinHeight: 560,
 		URL:       "/",
+		Hidden:    hidden,
 	})
 	svc.attach(app, window)
+	svc.notes.onClick(svc.reveal)
 	newTray(app, svc)
 
 	// With classes on their way, closing the window hides it to the tray.

@@ -97,7 +97,7 @@ func TestPage(t *testing.T) {
 		// A class whose lessons can be ticked also offers to tick them all.
 		const ticks = "Tick all|Untick all"
 		for i, want := range []string{
-			"Download 3 lessons|Remove|" + ticks, "Cancel|Open folder", "Download 1 more lesson|Open folder|Remove|" + ticks,
+			"Download 3 lessons|Remove|" + ticks, "Cancel|Open folder", "Retry 1 failed lesson|Open folder|Remove|" + ticks,
 			"Download 2 lessons|Open folder|Remove|" + ticks, "Cancel", "Remove", "Try again|Remove",
 		} {
 			if i >= len(buttons) {

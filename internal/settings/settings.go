@@ -33,7 +33,23 @@ type Settings struct {
 	// CloseToTray keeps the app running when its window is closed while
 	// something is downloading.
 	CloseToTray bool `json:"closeToTray"`
+	// Notify shows a Windows notification when a class has finished, failed
+	// or was stopped.
+	Notify bool `json:"notify"`
+	// Theme is the window's look: ThemeLight, ThemeDark, or ThemeSystem
+	// (empty) to follow Windows.
+	Theme string `json:"theme,omitempty"`
+	// StartWithWindows starts the app, in the tray, when the user signs in
+	// to Windows.
+	StartWithWindows bool `json:"startWithWindows,omitempty"`
 }
+
+// The looks the window can have.
+const (
+	ThemeSystem = ""
+	ThemeLight  = "light"
+	ThemeDark   = "dark"
+)
 
 // configDir and homeDir are where the settings, the list of classes and the
 // default output folder live. Tests replace them.
@@ -91,6 +107,7 @@ func Default() Settings {
 		ParallelVideos:   app.DefaultParallelVideos,
 		ParallelSegments: cloudflare.DefaultSegmentConcurrency,
 		CloseToTray:      true,
+		Notify:           true,
 	}
 	s.OutputDir, _ = DefaultOutputDir()
 	return s
@@ -155,6 +172,11 @@ func (s Settings) Validate() error {
 	}
 	if _, err := cloudflare.ParseQuality(s.DefaultQuality); err != nil {
 		return err
+	}
+	switch s.Theme {
+	case ThemeSystem, ThemeLight, ThemeDark:
+	default:
+		return fmt.Errorf("the look must be light, dark or the system's, not %q", s.Theme)
 	}
 	return nil
 }

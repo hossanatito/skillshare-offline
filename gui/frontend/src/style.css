@@ -1,5 +1,5 @@
-/* Skillshare Offline. One stylesheet, no framework. Dark by default, light
-   when the system asks for it, through prefers-color-scheme.
+/* Skillshare Offline. One stylesheet, no framework. Dark, or light when
+   <html data-theme="light"> says so: the setting, or Windows' own look.
 
    Type:   Geist for words, Geist Mono for numbers that change.
    Shapes: the page panel 18px, cards 14px, controls 10px, pills round.
@@ -11,7 +11,7 @@
 @import "@fontsource-variable/geist-mono";
 
 :root {
-    color-scheme: dark light;
+    color-scheme: dark;
     --font: "Geist Variable", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
     --mono: "Geist Mono Variable", "Cascadia Mono", Consolas, monospace;
 
@@ -50,37 +50,38 @@
     --ease: cubic-bezier(.16, 1, .3, 1);
 }
 
-@media (prefers-color-scheme: light) {
-    :root {
-        --bg: #e7ece9;
-        --glow: rgba(34, 200, 117, .22);
-        --glow-2: rgba(34, 200, 117, .1);
-        --wash: rgba(34, 200, 117, .06);
-        --grain: .035;
-        --panel: rgba(252, 253, 252, .78);
-        --panel-line: rgba(17, 40, 28, .08);
-        --card: rgba(255, 255, 255, .7);
-        --card-hover: rgba(17, 40, 28, .03);
-        --field: rgba(17, 40, 28, .035);
-        --raise: rgba(17, 40, 28, .06);
-        --line: rgba(17, 40, 28, .08);
-        --line-strong: rgba(17, 40, 28, .15);
-        --text: #0f1512;
-        --muted: #56625b;
-        --faint: #87928b;
+/* The light look. Which look is on is decided in index.html and main.js
+   (the setting, or Windows'), and written on <html> as data-theme. */
+:root[data-theme="light"] {
+    color-scheme: light;
+    --bg: #e7ece9;
+    --glow: rgba(34, 200, 117, .22);
+    --glow-2: rgba(34, 200, 117, .1);
+    --wash: rgba(34, 200, 117, .06);
+    --grain: .035;
+    --panel: rgba(252, 253, 252, .78);
+    --panel-line: rgba(17, 40, 28, .08);
+    --card: rgba(255, 255, 255, .7);
+    --card-hover: rgba(17, 40, 28, .03);
+    --field: rgba(17, 40, 28, .035);
+    --raise: rgba(17, 40, 28, .06);
+    --line: rgba(17, 40, 28, .08);
+    --line-strong: rgba(17, 40, 28, .15);
+    --text: #0f1512;
+    --muted: #56625b;
+    --faint: #87928b;
 
-        --accent: #22c875;
-        --accent-ink: #087a43;
-        --on-accent: #03130a;
-        --accent-soft: rgba(34, 200, 117, .13);
-        --accent-line: rgba(8, 122, 67, .3);
+    --accent: #22c875;
+    --accent-ink: #087a43;
+    --on-accent: #03130a;
+    --accent-soft: rgba(34, 200, 117, .13);
+    --accent-line: rgba(8, 122, 67, .3);
 
-        --ok: #087a43;
-        --bad: #b3261e;
-        --bad-soft: rgba(179, 38, 30, .07);
-        --warn: #8a5a00;
-        --warn-soft: rgba(232, 170, 40, .13);
-    }
+    --ok: #087a43;
+    --bad: #b3261e;
+    --bad-soft: rgba(179, 38, 30, .07);
+    --warn: #8a5a00;
+    --warn-soft: rgba(232, 170, 40, .13);
 }
 
 * { box-sizing: border-box; }
@@ -124,9 +125,7 @@ code {
     opacity: var(--grain);
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .9 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
-@media (prefers-color-scheme: light) {
-    .backdrop::after { filter: invert(1); }
-}
+:root[data-theme="light"] .backdrop::after { filter: invert(1); }
 
 /* ---------- controls ---------- */
 input[type="text"], input[type="number"], input:not([type]), select {
@@ -144,6 +143,7 @@ input:focus, select:focus { outline: none; border-color: var(--accent-line); box
 input[readonly] { color: var(--muted); }
 input::placeholder { color: var(--faint); }
 select option { background: #151a17; color: #ecf1ed; }
+:root[data-theme="light"] select option { background: #fff; color: #0f1512; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 input:focus-visible, select:focus-visible { outline: none; }
 
@@ -356,7 +356,7 @@ button:disabled { opacity: .42; cursor: default; }
 .card.running { border-color: var(--accent-line); box-shadow: 0 0 0 1px var(--accent-soft) inset; }
 @keyframes rise { from { opacity: 0; transform: translateY(6px); } }
 
-.card-head { display: flex; align-items: center; gap: 14px; }
+.card-head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 14px; }
 .tile {
     flex-shrink: 0;
     width: 40px;
@@ -371,7 +371,7 @@ button:disabled { opacity: .42; cursor: default; }
 }
 .tile.running, .tile.done { background: var(--accent-soft); color: var(--accent-ink); }
 .tile.failed { background: var(--bad-soft); color: var(--bad); }
-.card-title { flex: 1; min-width: 0; }
+.card-title { flex: 1 1 260px; min-width: 0; }
 .card-head h2 { font-size: 15.5px; line-height: 1.35; overflow-wrap: anywhere; }
 
 /* A class' title folds its lessons away; the chevron sits after it. */
@@ -403,7 +403,8 @@ button:disabled { opacity: .42; cursor: default; }
     margin-top: -5px;
     background: var(--line-strong);
 }
-.card-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; flex-shrink: 0; }
+/* The buttons sit beside the title, or under it when there isn't room. */
+.card-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; margin-left: auto; }
 
 .pill {
     display: inline-block;
@@ -562,6 +563,37 @@ button:disabled { opacity: .42; cursor: default; }
 .status:empty { display: none; }
 .numbers { flex-direction: row; gap: 28px; }
 .numbers input { display: block; width: 110px; margin-top: 8px; font-family: var(--mono); }
+
+/* A choice of three, side by side. */
+.segmented {
+    display: inline-flex;
+    align-self: flex-start;
+    padding: 3px;
+    gap: 2px;
+    background: var(--field);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+}
+.segmented label { position: relative; cursor: pointer; }
+.segmented input { position: absolute; opacity: 0; pointer-events: none; }
+.segmented span {
+    display: block;
+    padding: 6px 16px;
+    border-radius: 9px;
+    color: var(--muted);
+    font-weight: 500;
+    transition: background-color .15s, color .15s;
+}
+.segmented label:hover span { color: var(--text); }
+.segmented input:checked + span { background: var(--raise); color: var(--text); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .05), 0 1px 2px rgba(0, 0, 0, .15); }
+.segmented input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* The class a notification was clicked for. */
+.card.flash { animation: flash 1.6s var(--ease); }
+@keyframes flash {
+    0%, 30% { border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); }
+    100% { box-shadow: 0 0 0 4px transparent; }
+}
 
 /* ---------- the log, a drawer under the page ---------- */
 .logpanel { border-top: 1px solid var(--line); padding: 10px 20px 16px; }

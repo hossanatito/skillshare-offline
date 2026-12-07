@@ -13,7 +13,7 @@ The plan for the Windows desktop app (`gui/`) and the download code it shares wi
 
 | Phase | Theme | Features | Status |
 | ----- | ----- | -------- | ------ |
-| 1 | Quick wins | Notifications, retry failed lessons, theme setting, keyboard shortcuts, start with Windows | Not started |
+| 1 | Quick wins | Notifications, retry failed lessons, theme setting, keyboard shortcuts, start with Windows | Built; to be checked on Windows |
 | 2 | Watch offline | Library and player, subtitles, playlist export | Not started |
 | 3 | Control downloads | Pause and resume, speed limit, scheduled downloads | Not started |
 | 4 | Get classes in faster | Add many at once, whole teacher or saved list, check for new lessons, easier sign-in | Not started |
@@ -27,29 +27,34 @@ The order is by value and by what builds on what. Phase 1 is small and makes dai
 
 Small features, mostly in `gui/`, that need no change to how downloads work.
 
-### - [ ] 1.1 Notifications
+- [ ] **Checked on Windows.** Every feature below is built, its Go tests pass and the page was tried in Chromium. Still to do on a Windows machine: see a notification and click it, turn "Start with Windows" on and off and sign in again, and run the UI test (`SKILLSHARE_UI_TEST=1 go test ./gui/`). Tick this, and the phase, once that's done.
+
+### - [x] 1.1 Notifications
 
 A Windows notification when a class finishes, fails or is stopped. Clicking it opens the window on that class.
 
 - **Where:** `gui/events.go` already sees every change of state. Send a notification on the move from `running` to `done` / `failed` / `cancelled`, through Wails' notification service.
 - **Setting:** "Notify me when a class finishes" (on by default), on the Settings page under Window.
 - **Done when:** a finished class notifies once (not once per lesson), and no notification shows while the window has focus.
+- **Built:** `queue.Hooks.Finished` tells the app once per run; `gui/notify.go` words the notification and skips it when the window has focus or the app is quitting. If Windows won't register the app for notifications, the app starts without them and logs why.
 
-### - [ ] 1.2 Retry only the failed lessons
+### - [x] 1.2 Retry only the failed lessons
 
 A "Retry failed" button on a class that ended with failed lessons. It ticks exactly those lessons and starts them.
 
 - **Where:** `gui/frontend/src/main.js` (button and ticks), reusing `Service.Configure` and `Service.Start`. No Go change expected.
 - **Done when:** a class with 1 failed lesson out of 4 shows "Retry 1 failed lesson" and downloads only that one.
+- **Built:** when only failed lessons are left, the main button becomes "Retry N failed lessons"; when other lessons are left too, a second button retries just the failed ones.
 
-### - [ ] 1.3 Theme setting
+### - [x] 1.3 Theme setting
 
 Light, dark, or follow Windows (the default), on the Settings page.
 
 - **Where:** a `theme` field in `internal/settings`. The page sets `data-theme` on `<html>`, and `style.css` moves its light colours from the `prefers-color-scheme` media query into `[data-theme="light"]`, with the media query kept for "system".
 - **Done when:** the choice applies at once, without a flash of the wrong theme on start, and is kept between starts.
+- **Built:** the look is written on `<html data-theme>` by a small script in `index.html` before anything is drawn, and kept up to date by `main.js`, which also follows Windows when it switches while the app is open.
 
-### - [ ] 1.4 Keyboard shortcuts
+### - [x] 1.4 Keyboard shortcuts
 
 | Keys | Does |
 | ---- | ---- |
@@ -61,13 +66,15 @@ Light, dark, or follow Windows (the default), on the Settings page.
 
 - **Where:** `gui/frontend/src/main.js`. Each shortcut appears in its button's tooltip.
 - **Done when:** none of them fire while typing in a field, except `Esc`.
+- **Built:** `Ctrl+V` works through the page's paste event, so it needs no clipboard permission.
 
-### - [ ] 1.5 Start with Windows
+### - [x] 1.5 Start with Windows
 
 "Start Skillshare Offline when I sign in to Windows", with the window hidden in the tray.
 
 - **Where:** a `startWithWindows` setting. Turning it on writes the app's path, with a `--minimized` flag, to `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`; turning it off removes the entry. `gui/main.go` starts hidden when given `--minimized`.
 - **Done when:** the registry entry follows the setting, and moving the app's exe updates the entry at the next start.
+- **Built:** `gui/autostart.go`. The entry is written when the setting changes and again at every start while it is on.
 
 ---
 

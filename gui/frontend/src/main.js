@@ -70,6 +70,7 @@ function showState(next) {
         job.resources ??= [];
     }
     state = next;
+    applyTheme(next.settings.theme ?? "");
     $("version").textContent = next.version === "dev" ? "" : "version " + next.version;
     renderBanners();
     renderJobs();
@@ -233,7 +234,7 @@ function actionsHTML(job, draft, pickable) {
         b.push(`<button data-do="cancel"${job.cancelling ? " disabled" : ""}>${icon("stop")}${job.cancelling ? "Stopping…" : "Cancel"}</button>`);
     }
     if (pickable) {
-        let label, disabled;
+        let label, disabled, retrying = false, secondary = "";
         if (noVideos()) {
             // ffmpeg saves the videos; without it a class still gets its resources.
             const resources = draft ? draft.resources : !job.selection.skipResources;
@@ -241,12 +242,20 @@ function actionsHTML(job, draft, pickable) {
             disabled = !resources;
         } else {
             const n = toDownload(job, draft);
+            const failed = failedLessons(job);
+            // When all that is left is what failed, downloading is retrying.
+            retrying = n > 0 && n === failed.length && failed.every((l) => isTicked(job, draft, l));
             label = n === 0 ? "Nothing left to download"
-                : job.state === "done" ? `Download ${plural(n, "more lesson")}`
-                    : `Download ${plural(n, "lesson")}`;
+                : retrying ? `Retry ${plural(n, "failed lesson")}`
+                    : job.state === "done" ? `Download ${plural(n, "more lesson")}`
+                        : `Download ${plural(n, "lesson")}`;
             disabled = n === 0;
+            if (failed.length && !retrying) {
+                secondary = `<button data-do="retry-failed" title="Download again only the lessons that failed">${icon("arrow-clockwise")}Retry ${plural(failed.length, "failed lesson")}</button>`;
+            }
         }
-        b.push(`<button class="primary" data-do="download"${disabled ? " disabled" : ""}>${icon("download-simple")}${label}</button>`);
+        b.push(`<button class="primary" data-do="download"${disabled ? " disabled" : ""}>${icon(retrying ? "arrow-clockwise" : "download-simple")}${label}</button>`);
+        if (secondary) b.push(secondary);
     }
     if (!job.title && job.state === "failed") b.push(`<button class="primary" data-do="retry">${icon("arrow-clockwise")}Try again</button>`);
     // The folder exists once a download has started in it.
@@ -338,6 +347,10 @@ function isTicked(job, draft, lesson) {
 // saved is skipped by the download anyway. Saving needs ffmpeg.
 const canSave = (lesson) => lesson.hasVideo && lesson.state !== "exists" && lesson.state !== "done";
 const canPick = (lesson) => !noVideos() && canSave(lesson);
+
+// failedLessons are the lessons whose last download failed and that can be
+// downloaded again.
+const failedLessons = (job) => job.lessons.filter((l) => l.state === "failed" && canPick(l));
 
 function toDownload(job, draft) {
     return job.lessons.filter((l) => isTicked(job, draft, l) && canPick(l)).length;
@@ -432,6 +445,9 @@ const copySettings = (s) => ({
     parallelVideos: s.parallelVideos ?? 2,
     parallelSegments: s.parallelSegments ?? 4,
     closeToTray: !!s.closeToTray,
+    notify: !!s.notify,
+    theme: s.theme ?? "",
+    startWithWindows: !!s.startWithWindows,
 });
 
 function fillSettings() {
@@ -443,6 +459,9 @@ function fillSettings() {
     if (document.activeElement !== $("s-videos")) $("s-videos").value = s.parallelVideos ?? "";
     if (document.activeElement !== $("s-segments")) $("s-segments").value = s.parallelSegments ?? "";
     $("s-tray").checked = !!s.closeToTray;
+    $("s-notify").checked = !!s.notify;
+    $("s-autostart").checked = !!s.startWithWindows;
+    for (const radio of document.querySelectorAll('input[name="theme"]')) radio.checked = radio.value === (s.theme ?? "");
 
     const ffmpeg = $("s-ffmpeg-status");
     ffmpeg.textContent = state.ffmpeg ? `Found: ${state.ffmpeg}` : "Not found. Videos can't be saved without it; classes get their resources only.";
@@ -562,6 +581,12 @@ function wireJobs() {
             switch (button.dataset.do) {
                 case "download": await download(job); break;
                 case "retry": await Service.Start([job.id]); break;
+                case "retry-failed": {
+                    const draft = draftOf(job);
+                    draft.ticks = new Set(failedLessons(job).map((l) => l.number));
+                    await download(job);
+                    break;
+                }
                 case "cancel": await Service.Cancel([job.id]); break;
                 case "remove": await Service.Remove([job.id]); break;
                 case "folder": await Service.OpenFolder(job.id); break;
@@ -660,9 +685,85 @@ function wireSettings() {
     $("s-videos").addEventListener("change", (event) => save({ parallelVideos: Number(event.target.value) })());
     $("s-segments").addEventListener("change", (event) => save({ parallelSegments: Number(event.target.value) })());
     $("s-tray").addEventListener("change", (event) => save({ closeToTray: event.target.checked })());
+    $("s-notify").addEventListener("change", (event) => save({ notify: event.target.checked })());
+    $("s-autostart").addEventListener("change", (event) => save({ startWithWindows: event.target.checked })());
+    for (const radio of document.querySelectorAll('input[name="theme"]')) {
+        radio.addEventListener("change", () => {
+            applyTheme(radio.value); // at once, not when the app answers
+            save({ theme: radio.value })();
+        });
+    }
     $("quit").addEventListener("click", async () => {
         if (state.busy && !confirm("Classes are still downloading. Stop them and quit?")) return;
         await Service.Quit();
+    });
+}
+
+// ---------- the look ----------
+// The page's look is "light" or "dark" on <html>. The setting can also be
+// the system's (""), which follows Windows as it changes. The choice is kept
+// in the page too, so the next start is drawn in it from the first frame
+// (see the script at the top of index.html).
+const systemLight = matchMedia("(prefers-color-scheme: light)");
+let themeSetting = localStorage.getItem("theme") ?? "";
+
+function applyTheme(setting) {
+    themeSetting = setting;
+    localStorage.setItem("theme", setting);
+    const look = setting === "light" || setting === "dark" ? setting : systemLight.matches ? "light" : "dark";
+    document.documentElement.dataset.theme = look;
+}
+systemLight.addEventListener("change", () => applyTheme(themeSetting));
+
+// ---------- a class, shown on request ----------
+// reveal shows the class whose notification was clicked.
+function reveal(id) {
+    showView("classes");
+    const card = cards.get(id)?.el;
+    if (!card) return;
+    card.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    card.classList.remove("flash");
+    void card.offsetWidth; // start the highlight again if it is already on
+    card.classList.add("flash");
+}
+
+// ---------- keyboard ----------
+// What a key does is also in the tooltip of the thing it does.
+const typing = (el) => el instanceof HTMLElement && (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName));
+
+function wireKeys() {
+    document.addEventListener("keydown", (event) => {
+        if (event.key === "Escape") {
+            if (logOpen) $("log-toggle").click();
+            else if (!$("settings").hidden) showView("classes");
+            else return;
+            event.preventDefault();
+            return;
+        }
+        if (!event.ctrlKey || event.altKey || event.shiftKey || event.metaKey) return;
+        const key = event.key.toLowerCase();
+        if (key === "l") {
+            showView("classes");
+            $("url").focus();
+            $("url").select();
+        } else if (key === ",") {
+            showView("settings");
+        } else if (key === "1") {
+            showView("classes");
+        } else {
+            return;
+        }
+        event.preventDefault();
+    });
+    // Ctrl+V with nothing to type in adds the class whose address was copied.
+    document.addEventListener("paste", (event) => {
+        if (typing(event.target) || typing(document.activeElement)) return;
+        const pasted = event.clipboardData?.getData("text")?.trim();
+        if (!pasted) return;
+        event.preventDefault();
+        showView("classes");
+        $("url").value = pasted;
+        $("add-form").requestSubmit();
     });
 }
 
@@ -671,6 +772,7 @@ function wireSettings() {
 Events.On("state", guarded(showState));
 Events.On("progress", guarded(showProgress));
 Events.On("log", guarded(addLog));
+Events.On("reveal", guarded(reveal));
 
 drawIcons();
 wireAdd();
@@ -678,6 +780,7 @@ wireBanners();
 wireJobs();
 wireLog();
 wireNav();
+wireKeys();
 wireSettings();
 
 try {

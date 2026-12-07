@@ -31,7 +31,8 @@ func (s *Service) newQueue() *queue.Queue {
 			s.dirty.Store(true)
 			s.historyDirty.Store(true)
 		},
-		Log: s.logLine,
+		Log:      s.logLine,
+		Finished: s.finished,
 	})
 }
 

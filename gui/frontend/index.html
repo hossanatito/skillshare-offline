@@ -5,6 +5,15 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
     <meta name="color-scheme" content="dark light"/>
     <link rel="icon" href="/logo.svg" type="image/svg+xml"/>
+    <script>
+        // The look, before anything is drawn: the one chosen last time, or
+        // the system's. The page keeps it up to date from the settings.
+        (function () {
+            var chosen = localStorage.getItem("theme");
+            var light = chosen === "light" || (chosen !== "dark" && matchMedia("(prefers-color-scheme: light)").matches);
+            document.documentElement.dataset.theme = light ? "light" : "dark";
+        })();
+    </script>
     <link rel="stylesheet" href="/src/style.css"/>
     <title>Skillshare Offline</title>
 </head>
@@ -19,17 +28,17 @@
         </div>
 
         <nav class="nav" aria-label="Sections">
-            <button id="nav-classes" class="nav-item active" type="button" data-view="classes" aria-current="page" title="Classes">
+            <button id="nav-classes" class="nav-item active" type="button" data-view="classes" aria-current="page" title="Classes (Ctrl+1)">
                 <i data-icon="stack"></i><span class="nav-label">Classes</span>
                 <span id="nav-count" class="nav-count" hidden></span>
             </button>
-            <button id="settings-open" class="nav-item" type="button" data-view="settings" title="Settings">
+            <button id="settings-open" class="nav-item" type="button" data-view="settings" title="Settings (Ctrl+,)">
                 <i data-icon="gear-six"></i><span class="nav-label">Settings</span>
             </button>
         </nav>
 
         <div class="rail-foot">
-            <button id="log-toggle" class="nav-item" type="button" aria-expanded="false" title="Activity log">
+            <button id="log-toggle" class="nav-item" type="button" aria-expanded="false" title="Activity log (Esc closes it)">
                 <i data-icon="terminal-window"></i><span class="nav-label">Activity log</span>
                 <span id="log-count" class="nav-count" hidden>0</span>
             </button>
@@ -55,7 +64,7 @@
                     <i data-icon="link-simple"></i>
                     <input id="url" type="text" spellcheck="false" aria-label="Address of a Skillshare class"
                            placeholder="Paste a class address, like skillshare.com/en/classes/…"/>
-                    <button id="add-button" class="primary" type="submit">Add class</button>
+                    <button id="add-button" class="primary" type="submit" title="Or press Ctrl+V anywhere to paste and add. Ctrl+L comes back to this box.">Add class</button>
                 </form>
                 <p id="add-error" class="inline-error" role="alert" hidden></p>
 
@@ -156,13 +165,35 @@
 
                 <section class="group">
                     <div class="group-head">
+                        <h2>Appearance</h2>
+                        <p>Light, dark, or whatever Windows is set to.</p>
+                    </div>
+                    <div class="group-body">
+                        <div class="segmented" role="radiogroup" aria-label="Look">
+                            <label><input type="radio" name="theme" value=""/><span>System</span></label>
+                            <label><input type="radio" name="theme" value="light"/><span>Light</span></label>
+                            <label><input type="radio" name="theme" value="dark"/><span>Dark</span></label>
+                        </div>
+                    </div>
+                </section>
+
+                <section class="group">
+                    <div class="group-head">
                         <h2>Window</h2>
-                        <p>What closing the window does.</p>
+                        <p>Where the app is when you're not looking at it.</p>
                     </div>
                     <div class="group-body">
                         <label class="check">
+                            <input id="s-notify" type="checkbox"/>
+                            Notify me when a class has finished downloading
+                        </label>
+                        <label class="check">
                             <input id="s-tray" type="checkbox"/>
                             Keep running when the window is closed while classes are downloading
+                        </label>
+                        <label class="check">
+                            <input id="s-autostart" type="checkbox"/>
+                            Start when I sign in to Windows, waiting in the tray
                         </label>
                         <p id="settings-error" class="inline-error" role="alert" hidden></p>
                     </div>

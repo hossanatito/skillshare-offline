@@ -79,6 +79,7 @@ type harness struct {
 	checkErr  error
 	logLines  []string
 	changes   int
+	finished  []JobView // what Hooks.Finished was given, in order
 }
 
 func newHarness(t *testing.T) *harness {
@@ -139,6 +140,11 @@ func newHarness(t *testing.T) *harness {
 		Log: func(_ app.Level, msg string) {
 			h.mu.Lock()
 			h.logLines = append(h.logLines, msg)
+			h.mu.Unlock()
+		},
+		Finished: func(v JobView) {
+			h.mu.Lock()
+			h.finished = append(h.finished, v)
 			h.mu.Unlock()
 		},
 	})
@@ -762,5 +768,50 @@ func TestStartReportsAnUnknownJobAndStartsTheOthers(t *testing.T) {
 	got := h.waitForStates(JobDone)[0]
 	if got.LessonsDone != 3 || got.LessonsRemaining != 0 {
 		t.Errorf("done %d, remaining %d; want 3 and 0", got.LessonsDone, got.LessonsRemaining)
+	}
+}
+
+func TestFinishedIsToldOnceARunIsOver(t *testing.T) {
+	h := newHarness(t)
+	h.classes[urlA] = class(42, "Watercolor Basics", 3)
+	h.classes[urlB] = class(43, "Drawing From Scratch", 2)
+	a := h.add(urlA)
+	b := h.add(urlB)
+
+	h.mu.Lock()
+	if len(h.finished) != 0 {
+		t.Errorf("reading a class told Finished %d times, want none", len(h.finished))
+	}
+	h.mu.Unlock()
+
+	if err := h.q.Start(a.ID); err != nil {
+		t.Fatal(err)
+	}
+	h.waitForStates(JobDone, JobReady)
+	h.failChecking(errors.New("ffmpeg is missing"))
+	if err := h.q.Start(b.ID); err != nil {
+		t.Fatal(err)
+	}
+	h.waitForStates(JobDone, JobFailed)
+
+	// Finished is told just after the state changes; give it the moment.
+	for deadline := time.Now().Add(2 * time.Second); time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
+		h.mu.Lock()
+		n := len(h.finished)
+		h.mu.Unlock()
+		if n >= 2 {
+			break
+		}
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if len(h.finished) != 2 {
+		t.Fatalf("Finished was told %d times, want 2", len(h.finished))
+	}
+	if got := h.finished[0]; got.ID != a.ID || got.State != JobDone || got.Title != "Watercolor Basics" || got.LessonsDone != 3 {
+		t.Errorf("first = %s %s %q with %d done, want %s done \"Watercolor Basics\" with 3", got.ID, got.State, got.Title, got.LessonsDone, a.ID)
+	}
+	if got := h.finished[1]; got.ID != b.ID || got.State != JobFailed || got.Error == "" {
+		t.Errorf("second = %s %s %q, want %s failed with the error", got.ID, got.State, got.Error, b.ID)
 	}
 }
