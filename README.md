@@ -5,6 +5,9 @@ A modern, robust downloader for Skillshare courses that supports the new Cloudfl
 > [!NOTE]  
 > This tool is for educational and archival purposes only. Please support the creators by purchasing a subscription.
 
+> [!IMPORTANT]  
+> This is a fork. Changes are pushed to **this repository only** (`hossanatito/skillshare-offline`). Never push to the original repository (`xenking/skillshare-offline`) or open a pull request against it. See [Contributing](#contributing).
+
 ## Features
 
 - **Cloudflare Streams Support**: Handles the new video delivery system that broke legacy downloaders.
@@ -119,6 +122,13 @@ downloads/
 - **`unknown command` / `no such command "--url"`**: You left out the `download` subcommand. Use `skillshare-dl download --url ...`.
 - **ffmpeg not found**: Ensure `ffmpeg` is installed and available in your system terminal.
 - **TLS Handshake Error**: If you see networking errors, ensure you are not blocking Cloudflare domains. The tool uses a Firefox fingerprint to blend in.
+
+## Contributing
+
+All work on this project happens in **this repository**, [`hossanatito/skillshare-offline`](https://github.com/hossanatito/skillshare-offline). It is a fork of [`xenking/skillshare-offline`](https://github.com/xenking/skillshare-offline), and the original repository is to be left untouched. This applies to people and automated tools alike.
+
+- **Push only to this fork.** The only remote is `origin` (`https://github.com/hossanatito/skillshare-offline.git`). Do not add the original repository as a remote, and do not push branches or commits to it.
+- **Open pull requests only inside this fork.** The base repository must be `hossanatito/skillshare-offline`. GitHub defaults it to the original repository, so check the "base repository" dropdown before creating a pull request. Never open a pull request against `xenking/skillshare-offline`.
 
 ## License
 
