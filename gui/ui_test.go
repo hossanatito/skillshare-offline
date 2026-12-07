@@ -233,14 +233,14 @@ func TestPage(t *testing.T) {
 		got := u.object(t, `
 			q("#settings-open").click();
 			await settle();
-			return {open: q("#settings").open, videos: q("#s-videos").value, segments: q("#s-segments").value,
+			return {open: !q("#settings").hidden, videos: q("#s-videos").value, segments: q("#s-segments").value,
 				output: q("#s-output").value, cookies: q("#s-cookies").value,
 				ffmpeg: text(q("#s-ffmpeg-status")), tray: q("#s-tray").checked}`)
 		u.want(t, got, "open", true, "videos", "2", "segments", "4", "tray", true)
 		u.want(t, got, "output", u.svc.settings.OutputDir, "cookies", u.svc.settings.CookieFile,
 			"ffmpeg", `Found: C:\tools\ffmpeg.exe`)
 		u.shoot(t, "07-settings")
-		u.object(t, `q("#settings").close(); return {}`)
+		u.object(t, `q("#nav-classes").click(); return {}`)
 	})
 
 	t.Run("what comes from outside stays text", func(t *testing.T) {

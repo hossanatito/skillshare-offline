@@ -73,7 +73,7 @@ function showState(next) {
     $("version").textContent = next.version === "dev" ? "" : "version " + next.version;
     renderBanners();
     renderJobs();
-    if ($("settings").open) fillSettings();
+    if (!$("settings").hidden) fillSettings();
 }
 
 // The runtime drops a listener that fails, and says nothing: from then on
@@ -606,12 +606,36 @@ function wireJobs() {
     });
 }
 
+// showView shows the list of classes or the settings, one page at a time.
+// Asking for the page already shown takes it back to its top.
+function showView(name) {
+    const scroller = document.querySelector(".scroller");
+    const current = $("settings").hidden ? "classes" : "settings";
+    if (name === current) {
+        scroller.scrollTo({ top: 0, behavior: "smooth" });
+        return;
+    }
+    if (name === "settings") {
+        fillSettings();
+        $("settings-error").hidden = true;
+    }
+    $("view-classes").hidden = name !== "classes";
+    $("settings").hidden = name !== "settings";
+    for (const item of document.querySelectorAll(".nav-item[data-view]")) {
+        const on = item.dataset.view === name;
+        item.classList.toggle("active", on);
+        if (on) item.setAttribute("aria-current", "page");
+        else item.removeAttribute("aria-current");
+    }
+    scroller.scrollTop = 0;
+}
+
 function wireNav() {
-    // "Classes" is the page itself: it takes the list back to the top.
-    document.querySelector(".nav-item.active").addEventListener("click", (event) => {
-        event.preventDefault();
-        document.querySelector(".scroller").scrollTo({ top: 0, behavior: "smooth" });
-    });
+    for (const item of document.querySelectorAll(".nav-item[data-view]")) {
+        item.addEventListener("click", () => showView(item.dataset.view));
+    }
+    // Settings save as they change; Enter in a field has nothing to send.
+    $("settings").addEventListener("submit", (event) => event.preventDefault());
 }
 
 function wireLog() {
@@ -627,11 +651,6 @@ function wireLog() {
 }
 
 function wireSettings() {
-    $("settings-open").addEventListener("click", () => {
-        fillSettings();
-        $("settings-error").hidden = true;
-        $("settings").showModal();
-    });
     $("pick-cookies").addEventListener("click", () => change(() => Service.PickCookiesFile()));
     $("pick-output").addEventListener("click", () => change(() => Service.PickOutputDir()));
     $("pick-ffmpeg").addEventListener("click", () => change(() => Service.PickFFmpeg()));
