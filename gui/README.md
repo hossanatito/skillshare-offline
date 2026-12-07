@@ -34,7 +34,7 @@ After changing what `Service` offers, run `wails3 generate bindings` (the build 
 
 ## Testing
 
-`go test ./...` from the repository root compiles the app. One test opens the real window and needs a desktop to show it on, so it only runs when asked:
+`go test ./...` from the repository root compiles the app, once the page has been built at least once: the app embeds `frontend/dist`, which isn't in the repository (CI builds before it tests, for that reason). One test opens the real window and needs a desktop to show it on, so it only runs when asked:
 
 ```bat
 set SKILLSHARE_UI_TEST=1

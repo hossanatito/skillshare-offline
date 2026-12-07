@@ -82,11 +82,19 @@ jobs:
       - name: Install the Wails CLI
         run: go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
 
+      # As in ci.yml: the app embeds the built page, so that is built before
+      # the app is compiled or tested. make isn't on the runner's PATH, so
+      # this is `make gui-build` step by step.
+      - name: Build
+        run: |
+          cd gui
+          wails3 task build VERSION=${{ github.ref_name }}
+          cd ..
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item gui/bin/skillshare-dl-gui.exe dist/skillshare-dl-gui-windows-amd64.exe
+
       - name: Test
         run: go test ./...
-
-      - name: Build
-        run: make gui-build VERSION=${{ github.ref_name }}
 
       - name: Zip
         run: Compress-Archive -Path dist/skillshare-dl-gui-windows-amd64.exe -DestinationPath dist/skillshare-dl-gui-windows-amd64.zip

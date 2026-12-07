@@ -59,11 +59,20 @@ jobs:
       - name: Install the Wails CLI
         run: go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
 
+      # The app embeds the built page (gui/frontend/dist), which isn't in the
+      # repository: the page has to be built before the app's package compiles,
+      # its tests included. make isn't on the runner's PATH, so this is
+      # `make gui-build` step by step.
+      - name: Build
+        run: |
+          cd gui
+          wails3 task build
+          cd ..
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item gui/bin/skillshare-dl-gui.exe dist/skillshare-dl-gui-windows-amd64.exe
+
       - name: Test
         run: go test ./...
-
-      - name: Build
-        run: make gui-build
 
       - name: Upload the app
         uses: actions/upload-artifact@v4
