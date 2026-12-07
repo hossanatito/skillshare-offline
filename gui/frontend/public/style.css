@@ -1,0 +1,301 @@
+/* Skillshare Offline. One stylesheet, no framework: follows the system's
+   light or dark look through prefers-color-scheme. */
+
+:root {
+    color-scheme: light dark;
+    --bg: #f4f4f7;
+    --surface: #ffffff;
+    --surface-2: #ededf2;
+    --text: #1a1a1f;
+    --muted: #66666f;
+    --line: #dcdce3;
+    --accent: #0b5cd5;
+    --on-accent: #ffffff;
+    --accent-soft: #e4edfb;
+    --ok: #177a3d;
+    --ok-soft: #e1f2e8;
+    --bad: #b3261e;
+    --bad-soft: #fbe9e7;
+    --warn-soft: #fff3d1;
+    --shadow: 0 1px 2px rgba(0, 0, 0, .06);
+}
+
+@media (prefers-color-scheme: dark) {
+    :root {
+        --bg: #1b1b21;
+        --surface: #25252d;
+        --surface-2: #30303a;
+        --text: #ededf2;
+        --muted: #a3a3af;
+        --line: #3b3b47;
+        --accent: #79aeff;
+        --on-accent: #0a1020;
+        --accent-soft: #202b41;
+        --ok: #5fd38f;
+        --ok-soft: #16311f;
+        --bad: #ff8f86;
+        --bad-soft: #3b2020;
+        --warn-soft: #3a3220;
+        --shadow: none;
+    }
+}
+
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+[hidden] { display: none !important; }
+
+body {
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    font: 14px/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+    color: var(--text);
+    background: var(--bg);
+    -webkit-font-smoothing: antialiased;
+}
+
+h1, h2 { font-size: 16px; font-weight: 600; margin: 0; }
+.muted { color: var(--muted); }
+code { font: 12.5px Consolas, "Cascadia Mono", monospace; background: var(--surface-2); padding: 1px 5px; border-radius: 4px; }
+
+/* Controls */
+input[type="text"], input[type="number"], select {
+    font: inherit;
+    color: var(--text);
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 6px 10px;
+    min-width: 0;
+}
+input[readonly] { color: var(--muted); }
+input::placeholder { color: var(--muted); opacity: .8; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+button {
+    font: inherit;
+    color: var(--text);
+    background: var(--surface-2);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 7px 14px;
+    cursor: pointer;
+    white-space: nowrap;
+}
+button:hover { border-color: var(--muted); }
+button.primary { background: var(--accent); color: var(--on-accent); border-color: transparent; font-weight: 600; }
+button.primary:hover:not(:disabled) { filter: brightness(1.08); }
+button.ghost { background: transparent; }
+button.ghost:hover { background: var(--surface-2); }
+button.link { background: none; border: 0; color: var(--accent); padding: 0; text-decoration: underline; }
+button.danger { color: var(--bad); }
+button:disabled { opacity: .55; cursor: default; }
+
+/* Top bar */
+.top {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 24px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--line);
+}
+#version { font-size: 12.5px; }
+#clear-history { margin-left: auto; }
+
+.content {
+    flex: 1;
+    overflow: auto;
+    padding: 16px 24px 24px;
+    width: 100%;
+    max-width: 1000px;
+    margin: 0 auto;
+}
+
+/* Adding a class */
+.add { display: flex; gap: 8px; }
+.add input { flex: 1; height: 38px; padding: 0 12px; }
+.add button { height: 38px; }
+.inline-error { color: var(--bad); margin: 8px 0 0; }
+
+/* Banners and the empty state */
+#banners { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; }
+.banner {
+    display: flex;
+    align-items: flex-start;
+    gap: 14px;
+    padding: 12px 14px;
+    border-radius: 8px;
+    background: var(--accent-soft);
+}
+.banner.warn { background: var(--warn-soft); }
+.banner p { margin: 0; flex: 1; }
+.banner .actions { display: flex; gap: 8px; flex-shrink: 0; }
+.banner .dismiss { padding: 2px 8px; border: 0; background: none; color: var(--muted); font-size: 16px; line-height: 1.2; }
+
+.empty {
+    margin-top: 28px;
+    padding: 28px 32px;
+    border: 1px dashed var(--line);
+    border-radius: 12px;
+    background: var(--surface);
+}
+.empty h2 { font-size: 18px; }
+.empty ol { margin: 14px 0 0; padding-left: 22px; display: grid; gap: 10px; }
+.empty .link { margin-left: 6px; }
+.empty p { margin: 14px 0 0; }
+
+/* Class cards */
+.jobs { display: flex; flex-direction: column; gap: 16px; margin-top: 16px; }
+.card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 16px 18px;
+    box-shadow: var(--shadow);
+}
+.card.running { border-color: var(--accent); }
+/* A class' title folds its lessons away. The arrow is drawn here, in the
+   margin the card has, so that every title starts in the same place and the
+   card reads the same folded and unfolded. */
+.card-head h2[data-do="fold"] { cursor: pointer; }
+.card-head h2[data-do="fold"]:hover { color: var(--accent); }
+.card-head h2[data-do="fold"]::before {
+    content: "▾";
+    display: inline-block;
+    width: 1.15em;
+    margin-left: -1.15em;
+    color: var(--muted);
+    transition: transform .15s ease;
+}
+.card.collapsed .card-head h2[data-do="fold"]::before { transform: rotate(-90deg); }
+.card.collapsed .lessons, .card.collapsed .picker, .card.collapsed .resources { display: none; }
+.card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
+.card-head h2 { font-size: 17px; overflow-wrap: anywhere; }
+.meta { margin: 3px 0 0; color: var(--muted); font-size: 13px; }
+.card-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; flex-shrink: 0; }
+
+.pill {
+    display: inline-block;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 2px 9px;
+    border-radius: 999px;
+    vertical-align: 2px;
+    margin-left: 8px;
+}
+.pill.running, .pill.queued, .pill.loading { background: var(--accent-soft); color: var(--accent); }
+.pill.done { background: var(--ok-soft); color: var(--ok); }
+.pill.cancelled, .pill.failed { background: var(--bad-soft); color: var(--bad); }
+
+.job-error { color: var(--bad); margin: 10px 0 0; overflow-wrap: anywhere; }
+.status { margin: 12px 0 0; color: var(--muted); }
+.summary { margin: 10px 0 0; }
+.summary strong { font-weight: 600; }
+.summary .bad { color: var(--bad); }
+
+/* Progress */
+.progress { margin: 14px 0 0; }
+.bar { height: 8px; border-radius: 4px; background: var(--surface-2); overflow: hidden; }
+.bar > i { display: block; height: 100%; width: 0; background: var(--accent); border-radius: 4px; transition: width .25s ease; }
+.bar.indeterminate > i { width: 30% !important; animation: slide 1.2s ease-in-out infinite; }
+@keyframes slide { from { transform: translateX(-110%); } to { transform: translateX(345%); } }
+.progress-nums { display: flex; justify-content: space-between; gap: 12px; margin-top: 6px; font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.progress .speed:not(:empty) + .eta:not(:empty)::before { content: "·"; margin-right: 6px; }
+
+/* Lessons. While ticking, the list is as long as the class; while the class
+   downloads, it scrolls on its own and follows the lesson that is on. */
+.lessons {
+    margin-top: 12px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+}
+.card.running .lessons { max-height: 340px; overflow-y: auto; scroll-behavior: smooth; }
+.lesson { display: flex; align-items: center; gap: 10px; padding: 7px 12px; border-bottom: 1px solid var(--line); }
+.lesson:last-child { border-bottom: 0; }
+.lesson.pick { cursor: pointer; }
+.lesson.pick:hover { background: var(--surface-2); }
+.lesson input[type="checkbox"] { width: 16px; height: 16px; margin: 0; flex-shrink: 0; accent-color: var(--accent); }
+.mark { width: 16px; flex-shrink: 0; text-align: center; font-weight: 600; }
+.mark.ok { color: var(--ok); }
+.mark.bad { color: var(--bad); }
+.mark.wait { color: var(--muted); }
+.lesson-main { flex: 1; min-width: 0; }
+.lesson-title { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lesson.off .lesson-title { color: var(--muted); }
+.lesson-note { display: block; font-size: 12.5px; color: var(--muted); overflow-wrap: anywhere; }
+.lesson-note.ok { color: var(--ok); }
+.lesson-note.bad { color: var(--bad); }
+.lesson-dur { flex-shrink: 0; color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.mini { margin-top: 6px; height: 4px; border-radius: 2px; }
+
+/* The row under the lessons: what to download */
+.picker { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; margin-top: 12px; }
+.picker label.check, .check { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.check input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
+.picker .quality-field { display: flex; align-items: center; gap: 8px; }
+.picker-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+
+.resources { margin: 12px 0 0; font-size: 13px; color: var(--muted); }
+.resources ul { margin: 4px 0 0; padding-left: 18px; }
+.resources li.ok { color: var(--ok); }
+.resources li.bad { color: var(--bad); }
+
+.spinner {
+    display: inline-block;
+    width: 13px;
+    height: 13px;
+    border: 2px solid var(--line);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin .8s linear infinite;
+    vertical-align: -2px;
+    margin-right: 8px;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+@media (prefers-reduced-motion: reduce) {
+    .bar.indeterminate > i, .spinner { animation: none; }
+    .bar.indeterminate > i { width: 100% !important; opacity: .35; }
+    .bar > i { transition: none; }
+    .card-head h2[data-do="fold"]::before { transition: none; }
+}
+
+/* Log */
+.logbar { border-top: 1px solid var(--line); background: var(--surface); padding: 6px 16px; }
+.logbar > button { font-size: 12.5px; padding: 4px 10px; border: 0; }
+.logbar > #log-toggle { margin-right: 6px; }
+.count { background: var(--surface-2); border-radius: 999px; padding: 0 7px; font-size: 11.5px; }
+.log {
+    margin: 6px 0 4px;
+    max-height: 200px;
+    overflow: auto;
+    font: 12px/1.45 Consolas, "Cascadia Mono", monospace;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+.log .debug { color: var(--muted); }
+.log .warn { color: var(--muted); }
+.log .error { color: var(--bad); }
+
+/* Settings */
+dialog {
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 0;
+    width: min(580px, 92vw);
+    background: var(--surface);
+    color: var(--text);
+    box-shadow: 0 24px 70px rgba(0, 0, 0, .35);
+}
+dialog::backdrop { background: rgba(0, 0, 0, .35); }
+.settings-form { padding: 20px 22px; display: flex; flex-direction: column; gap: 16px; }
+.field > label { font-weight: 600; }
+.field .row { display: flex; gap: 8px; margin-top: 5px; }
+.field .row input { flex: 1; }
+.help { margin: 6px 0 0; font-size: 12.5px; color: var(--muted); }
+.help.ok { color: var(--ok); }
+.help.bad { color: var(--bad); }
+.numbers > div { display: inline-block; margin-right: 22px; }
+.numbers input { width: 84px; margin-top: 5px; }
+.settings-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 4px; }

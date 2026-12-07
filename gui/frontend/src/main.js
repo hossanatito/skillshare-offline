@@ -1,0 +1,641 @@
+// Skillshare Offline's page. It talks to the app only through the generated
+// bindings and three events the app sends: "state", "progress" and "log".
+// Titles and messages come from the app, so they are escaped on their way
+// into the page, like anything from outside.
+
+import {Events} from "@wailsio/runtime";
+import {Service} from "../bindings/github.com/hossanatito/skillshare-offline/gui";
+
+const FFMPEG_SITE = "https://ffmpeg.org/download.html";
+
+// The states in which the lessons of a class can be ticked.
+const PICKABLE = new Set(["ready", "done", "cancelled", "failed"]);
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+// What went wrong, as the app said it.
+const text = (err) => String(err?.message ?? err).replace(/^Error:\s*/, "");
+
+// ---------- the picture of the app ----------
+let state = null;
+const cards = new Map();  // job id -> { el, key }: its card, and what it shows
+const drafts = new Map(); // job id -> ticks, quality and resources the user is changing
+let adding = false;
+let dismissedUpdate = "";
+let errorTimer = null;
+
+// ---------- sizes and times, for people ----------
+function bytes(n) {
+    if (!(n > 0)) return "0 B";
+    const units = ["B", "KB", "MB", "GB"];
+    let i = 0;
+    while (n >= 1024 && i < units.length - 1) {
+        n /= 1024;
+        i++;
+    }
+    return (i === 0 || n >= 100 ? Math.round(n) : n.toFixed(1)) + " " + units[i];
+}
+
+function speed(n) {
+    return n > 0 ? bytes(n) + "/s" : "";
+}
+
+function eta(seconds) {
+    if (!(seconds >= 0)) return "estimating…";
+    if (seconds < 2) return "almost done";
+    if (seconds < 60) return "about " + Math.round(seconds) + " s left";
+    const minutes = Math.round(seconds / 60);
+    if (minutes < 60) return "about " + minutes + " min left";
+    return "about " + Math.floor(minutes / 60) + " h " + String(minutes % 60).padStart(2, "0") + " min left";
+}
+
+const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+// ---------- messages ----------
+function showError(message) {
+    clearTimeout(errorTimer);
+    $("add-error").textContent = message;
+    $("add-error").hidden = !message;
+    if (message) errorTimer = setTimeout(() => showError(""), 12000);
+}
+
+// ---------- the state the app sends ----------
+function showState(next) {
+    // A class without lessons or resources comes without the lists, so they
+    // are put here rather than asked for all over.
+    next.jobs ??= [];
+    for (const job of next.jobs) {
+        job.lessons ??= [];
+        job.resources ??= [];
+    }
+    state = next;
+    $("version").textContent = next.version === "dev" ? "" : "version " + next.version;
+    renderBanners();
+    renderJobs();
+    if ($("settings").open) fillSettings();
+}
+
+// The runtime drops a listener that fails, and says nothing: from then on
+// the window would show nothing new, quietly. So a failure is caught, shown
+// and put in the log.
+async function windowFailed(err) {
+    showError("Something went wrong in this window: " + text(err));
+    try {
+        await Service.WindowFailed(String(err?.stack || err));
+    } catch {
+        // The log is the only place this could be said; nothing left to do.
+    }
+}
+
+const guarded = (handle) => (event) => {
+    try {
+        handle(event.data);
+    } catch (err) {
+        windowFailed(err);
+    }
+};
+
+function renderBanners() {
+    const s = state;
+    const out = [];
+    if (!s.settings.cookieFile) {
+        out.push(banner(
+            "To download, the app needs your Skillshare sign-in as a <code>cookies.txt</code> file. In the browser you are signed in with, use an extension such as “Get cookies.txt LOCALLY” to export Skillshare's cookies, then choose the file here.",
+            `<button class="primary" data-do="pick-cookies">Choose cookies.txt</button>`));
+    } else if (s.cookiesProblem) {
+        out.push(banner(
+            `The cookies file can't be used (${esc(s.cookiesProblem)}). Export it again and choose the new file.`,
+            `<button class="primary" data-do="pick-cookies">Choose cookies.txt</button>`, "warn"));
+    }
+    if (!s.ffmpeg) {
+        out.push(banner(
+            `<strong>ffmpeg is missing.</strong> It is a free program that joins each lesson's sound and picture. Download it from ffmpeg.org, unpack it, and put <code>ffmpeg.exe</code> next to this app or choose it here. Until then, classes can be saved without their videos only.`,
+            `<button data-do="ffmpeg-site">ffmpeg.org</button><button class="primary" data-do="pick-ffmpeg">Choose ffmpeg.exe</button>`, "warn"));
+    }
+    if (s.settingsFile) {
+        out.push(banner(`The settings file couldn't be read, so the defaults are in use: ${esc(s.settingsFile)}`, "", "warn"));
+    }
+    if (s.update && s.update.version !== dismissedUpdate) {
+        out.push(banner(
+            `Version ${esc(s.update.version)} is available.`,
+            `<button class="primary" data-do="release">Open the release page</button><button class="dismiss" data-do="dismiss-update" aria-label="Dismiss">×</button>`));
+    }
+    $("banners").innerHTML = out.join("");
+}
+
+function banner(message, actions = "", kind = "") {
+    return `<div class="banner ${kind}"><p>${message}</p>${actions ? `<div class="actions">${actions}</div>` : ""}</div>`;
+}
+
+function jobOf(id) {
+    return (state.jobs ?? []).find((job) => job.id === id);
+}
+
+// ---------- class cards ----------
+function renderJobs() {
+    const jobs = state.jobs ?? [];
+    const kept = new Set();
+    for (const job of jobs) {
+        kept.add(job.id);
+        let card = cards.get(job.id);
+        if (!card) {
+            const el = document.createElement("article");
+            el.className = "card";
+            el.dataset.id = job.id;
+            $("jobs").appendChild(el);
+            card = { el, key: "" };
+            cards.set(job.id, card);
+        }
+        const draft = drafts.get(job.id);
+        // The card also looks different with and without ffmpeg.
+        const key = JSON.stringify([job, draft && [draft.quality, draft.resources, [...draft.ticks]], state.ffmpeg]);
+        if (key === card.key) continue; // nothing changed for this class
+        card.key = key;
+        // Keep the keyboard where it was, across the redraw.
+        const focused = card.el.contains(document.activeElement) ? document.activeElement.dataset.k : null;
+        card.el.classList.toggle("running", job.state === "running");
+        card.el.classList.toggle("collapsed", !!job.collapsed);
+        card.el.innerHTML = cardHTML(job, draft);
+        if (focused) card.el.querySelector(`[data-k="${focused}"]`)?.focus();
+        if (job.state === "running") followTheLessonOn(card.el);
+    }
+    for (const id of cards.keys()) {
+        if (!kept.has(id)) {
+            cards.get(id).el.remove();
+            cards.delete(id);
+            drafts.delete(id);
+        }
+    }
+    // Ticks that weren't sent for downloading are dropped once the class is
+    // on its way.
+    for (const id of drafts.keys()) {
+        if (!PICKABLE.has(jobOf(id)?.state)) drafts.delete(id);
+    }
+    $("empty").hidden = jobs.length > 0;
+    $("clear-history").disabled = jobs.length === 0;
+    $("empty-output").textContent = state.settings.outputDir;
+}
+
+function renderJob(job) {
+    cards.get(job.id).key = "";
+    renderJobs();
+}
+
+// followTheLessonOn scrolls a downloading class' list to the lesson that is
+// on, and only that list: the page itself stays where the reader left it.
+function followTheLessonOn(card) {
+    const list = card.querySelector(".lessons");
+    const on = list?.querySelector(".spinner");
+    if (on) list.scrollTop = on.offsetTop - list.offsetTop - 12;
+}
+
+function cardHTML(job, draft) {
+    const lessons = job.lessons ?? [];
+    const pickable = PICKABLE.has(job.state) && lessons.length > 0;
+    // A class with lessons folds them away under its title.
+    const fold = lessons.length
+        ? ` data-do="fold" data-k="fold" tabindex="0" role="button" aria-expanded="${job.collapsed ? "false" : "true"}" title="${job.collapsed ? "Show" : "Hide"} the lessons"`
+        : "";
+    let h = `<header class="card-head"><div><h2${fold}>${esc(job.title || job.url)}<span class="pill ${job.state}">${PILL[job.state]}</span></h2>` +
+        (job.title ? `<p class="meta" title="${esc(job.dir)}">by ${esc(job.teacher)} · ${plural(lessons.filter((l) => l.hasVideo).length, "lesson")} · ${esc(job.duration)}</p>` : "") +
+        `</div><div class="card-actions">${actionsHTML(job, draft, pickable)}</div></header>`;
+    if (job.error) h += `<p class="job-error">${esc(job.error)}</p>`;
+    if (job.state === "loading") h += `<p class="status"><span class="spinner"></span>Reading the class…</p>`;
+    if (job.state === "queued") h += `<p class="status"><span class="spinner"></span>Waiting for the class before it…</p>`;
+    if (job.state === "running") h += `<div class="progress"><div class="bar indeterminate"><i></i></div><div class="progress-nums"><span class="done-text"></span><span><span class="speed"></span> <span class="eta"></span></span></div></div>`;
+    if (lessons.length && job.state !== "ready") h += summaryHTML(job);
+    if (lessons.length) h += `<div class="lessons">${lessons.map((l) => lessonHTML(l, job, draft, pickable)).join("")}</div>`;
+    if (pickable) h += pickerHTML(job, draft);
+    if ((job.resources ?? []).length) h += resourcesHTML(job);
+    return h;
+}
+
+const PILL = { loading: "Reading", ready: "Ready", queued: "Queued", running: "Downloading", done: "Finished", cancelled: "Stopped", failed: "Failed" };
+
+function actionsHTML(job, draft, pickable) {
+    const b = [];
+    if (job.state === "queued" || job.state === "running") {
+        b.push(`<button data-do="cancel"${job.cancelling ? " disabled" : ""}>${job.cancelling ? "Stopping…" : "Cancel"}</button>`);
+    }
+    if (pickable) {
+        let label, disabled;
+        if (noVideos()) {
+            // ffmpeg saves the videos; without it a class still gets its resources.
+            const resources = draft ? draft.resources : !job.selection.skipResources;
+            label = resources ? "Download resources" : "Nothing to download without ffmpeg";
+            disabled = !resources;
+        } else {
+            const n = toDownload(job, draft);
+            label = n === 0 ? "Nothing left to download"
+                : job.state === "done" ? `Download ${plural(n, "more lesson")}`
+                    : `Download ${plural(n, "lesson")}`;
+            disabled = n === 0;
+        }
+        b.push(`<button class="primary" data-do="download"${disabled ? " disabled" : ""}>${label}</button>`);
+    }
+    if (!job.title && job.state === "failed") b.push(`<button class="primary" data-do="retry">Try again</button>`);
+    // The folder exists once a download has started in it.
+    if (job.lessons.length && ["running", "done", "cancelled", "failed"].includes(job.state)) b.push(`<button data-do="folder">Open folder</button>`);
+    if (job.state !== "queued" && job.state !== "running") b.push(`<button class="ghost" data-do="remove">Remove</button>`);
+    return b.join("");
+}
+
+function summaryHTML(job) {
+    const parts = [`<strong>${job.lessonsDone}</strong> of ${job.lessons.filter((l) => l.hasVideo).length} lessons saved`];
+    if (job.lessonsFailed) parts.push(`<span class="bad">${plural(job.lessonsFailed, "lesson")} failed</span>`);
+    if (job.lessonsRemaining) parts.push(plural(job.lessonsRemaining, "lesson") + " not saved yet");
+    if (job.resourcesFailed) parts.push(`<span class="bad">${plural(job.resourcesFailed, "resource")} failed</span>`);
+    return `<p class="summary">${parts.join(" · ")}</p>`;
+}
+
+function lessonHTML(l, job, draft, pickable) {
+    const number = String(l.number).padStart(2, "0") + ". ";
+    const note = lessonNote(l);
+    if (pickable) {
+        const ticked = !noVideos() && isTicked(job, draft, l);
+        const off = !canPick(l);
+        // What won't be downloaded, by choice or because it can't be, is dimmed.
+        return `<label class="lesson pick${ticked && !off ? "" : " off"}" data-lesson="${l.number}">` +
+            `<input type="checkbox" class="tick" data-k="tick-${l.number}"${ticked ? " checked" : ""}${off ? " disabled" : ""}/>` +
+            `<span class="lesson-main"><span class="lesson-title">${number}${esc(l.title)}</span>${note}</span>` +
+            `<span class="lesson-dur">${esc(l.duration)}</span></label>`;
+    }
+    const mark = l.state === "done" || l.state === "exists" ? `<span class="mark ok">✓</span>`
+        : l.state === "failed" || l.state === "novideo" ? `<span class="mark bad">✕</span>`
+            : l.state === "downloading" ? `<span class="spinner"></span>`
+                : `<span class="mark wait">·</span>`;
+    const downloading = l.state === "downloading";
+    return `<div class="lesson${l.state === "exists" || l.state === "novideo" ? " off" : ""}" data-lesson="${l.number}">${mark}` +
+        `<span class="lesson-main"><span class="lesson-title">${number}${esc(l.title)}</span>${note}` +
+        (downloading ? `<div class="bar mini indeterminate"><i></i></div><span class="lesson-note phase"></span>` : "") +
+        `</span><span class="lesson-dur">${esc(l.duration)}</span></div>`;
+}
+
+function lessonNote(l) {
+    switch (l.state) {
+        case "exists": return `<span class="lesson-note ok">Already downloaded</span>`;
+        case "novideo": return `<span class="lesson-note">No video in this lesson</span>`;
+        case "done": return `<span class="lesson-note ok">Saved${l.resolution ? " · " + esc(l.resolution) : ""}</span>`;
+        case "failed": return `<span class="lesson-note bad">${esc(l.error || "Failed")}</span>`;
+    }
+    return "";
+}
+
+function pickerHTML(job, draft) {
+    const sel = selection(job, draft);
+    const wanted = (sel.quality || "").toLowerCase();
+    const best = wanted === "" || wanted === "best";
+    const names = (job.qualities ?? []).map((q) => q.name);
+    if (!best && !names.some((n) => n.toLowerCase() === wanted)) names.unshift(sel.quality);
+    const options = [`<option value=""${best ? " selected" : ""}>Best available</option>`];
+    for (const name of names) {
+        const offered = (job.qualities ?? []).find((q) => q.name === name);
+        options.push(`<option value="${esc(name)}"${name.toLowerCase() === wanted ? " selected" : ""}>${esc(name)}${offered?.resolution ? " · " + esc(offered.resolution) : ""}</option>`);
+    }
+    const quality = noVideos()
+        ? `<span class="muted">Videos stay off until ffmpeg is installed (see the note at the top).</span>`
+        : `<span class="quality-field"><label for="quality-${job.id}">Quality</label><select id="quality-${job.id}" class="quality" data-k="quality">${options.join("")}</select></span>`;
+    const ticks = noVideos() ? "" : `<button class="link" data-do="all">Tick all</button><button class="link" data-do="none">Untick all</button>`;
+    return `<div class="picker">` + quality +
+        `<label class="check"><input type="checkbox" class="resources" data-k="resources"${sel.skipResources ? "" : " checked"}/>Get the class resources (attachments, project guide)</label>` +
+        ticks + `</div>`;
+}
+
+function resourcesHTML(job) {
+    const line = (r) => {
+        const how = r.state === "done" ? "saved" : r.state === "failed" ? esc(r.error || "failed") : "downloading…";
+        return `<li class="${r.state === "done" ? "ok" : r.state === "failed" ? "bad" : ""}">${esc(r.name)}${r.size ? " · " + esc(r.size) : ""} · ${how}</li>`;
+    };
+    return `<div class="resources">Resources<ul>${job.resources.map(line).join("")}</ul></div>`;
+}
+
+// ---------- what is ticked ----------
+// Without ffmpeg no video can be saved, and a class gets its resources only.
+const noVideos = () => !state.ffmpeg;
+
+// Without a draft, the class downloads what the app has noted for it.
+function isTicked(job, draft, lesson) {
+    if (draft) return draft.ticks.has(lesson.number);
+    return job.selection.lessons == null || job.selection.lessons.includes(lesson.number);
+}
+
+// A lesson can be ticked when it has a video that can be saved: what is
+// saved is skipped by the download anyway. Saving needs ffmpeg.
+const canSave = (lesson) => lesson.hasVideo && lesson.state !== "exists" && lesson.state !== "done";
+const canPick = (lesson) => !noVideos() && canSave(lesson);
+
+function toDownload(job, draft) {
+    return job.lessons.filter((l) => isTicked(job, draft, l) && canPick(l)).length;
+}
+
+function draftOf(job) {
+    let draft = drafts.get(job.id);
+    if (!draft) {
+        draft = {
+            ticks: new Set(job.lessons.filter((l) => isTicked(job, null, l) && canSave(l)).map((l) => l.number)),
+            quality: job.selection.quality ?? "",
+            resources: !job.selection.skipResources,
+        };
+        drafts.set(job.id, draft);
+    }
+    return draft;
+}
+
+function selection(job, draft) {
+    const skipVideos = noVideos();
+    // Without ffmpeg nothing can be ticked, so the lessons the app has noted
+    // stay as they are for when it is installed.
+    const lessons = skipVideos || !draft ? job.selection.lessons ?? null : [...draft.ticks].sort((a, b) => a - b);
+    return {
+        quality: draft ? draft.quality : job.selection.quality ?? "",
+        lessons,
+        skipVideos,
+        skipResources: draft ? !draft.resources : !!job.selection.skipResources,
+    };
+}
+
+// ---------- the numbers that change many times a second ----------
+function showProgress(list) {
+    if (!Array.isArray(list)) return;
+    for (const p of list) {
+        const card = cards.get(p.id)?.el;
+        if (!card) continue;
+        setBar(card.querySelector(".progress .bar"), p.bytesDone, p.bytesTotal);
+        const known = p.bytesTotal >= 0;
+        const shown = card.querySelector(".progress .done-text");
+        if (shown) shown.textContent = known
+            ? `${bytes(p.bytesDone)} of ${bytes(p.bytesTotal)} · ${Math.floor(100 * p.bytesDone / p.bytesTotal)}%`
+            : bytes(p.bytesDone) + " so far";
+        const speedEl = card.querySelector(".progress .speed");
+        if (speedEl) speedEl.textContent = speed(p.speed);
+        const etaEl = card.querySelector(".progress .eta");
+        if (etaEl) etaEl.textContent = eta(p.eta);
+        for (const l of p.lessons ?? []) {
+            const row = card.querySelector(`.lesson[data-lesson="${l.number}"]`);
+            if (!row) continue;
+            setBar(row.querySelector(".bar"), l.bytesDone, l.bytesTotal);
+            const phase = row.querySelector(".phase");
+            if (phase) phase.textContent = l.phase === "merging" ? "Joining sound and picture…"
+                : l.bytesTotal >= 0 ? `${bytes(l.bytesDone)} of ${bytes(l.bytesTotal)}` : "Starting…";
+        }
+    }
+}
+
+function setBar(bar, done, total) {
+    if (!bar) return;
+    const known = total >= 0 && total > 0;
+    bar.classList.toggle("indeterminate", !known);
+    bar.firstElementChild.style.width = known ? Math.min(100, 100 * done / total) + "%" : "0%";
+}
+
+// ---------- the log ----------
+let logLines = [];
+let logOpen = false;
+
+function addLog(lines) {
+    if (!Array.isArray(lines)) return;
+    logLines.push(...lines);
+    if (logLines.length > 400) logLines = logLines.slice(-400);
+    $("log-count").textContent = String(logLines.length);
+    $("log-count").hidden = logLines.length === 0;
+    if (!logOpen) return;
+    const el = $("log");
+    const atEnd = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
+    el.textContent = logText();
+    if (atEnd) el.scrollTop = el.scrollHeight;
+}
+
+// The log as plain text: nothing a message says can become part of the page.
+const logText = () => logLines.map((l) => `${l.time}  ${String(l.level).padEnd(5)}  ${l.text}`).join("\n");
+
+// ---------- settings ----------
+const copySettings = (s) => ({
+    cookieFile: s.cookieFile ?? "",
+    outputDir: s.outputDir ?? "",
+    defaultQuality: s.defaultQuality ?? "",
+    ffmpegPath: s.ffmpegPath ?? "",
+    parallelVideos: s.parallelVideos ?? 2,
+    parallelSegments: s.parallelSegments ?? 4,
+    closeToTray: !!s.closeToTray,
+});
+
+function fillSettings() {
+    const s = state.settings;
+    $("s-cookies").value = s.cookieFile ?? "";
+    $("s-output").value = s.outputDir ?? "";
+    // What someone is typing is left alone.
+    if (document.activeElement !== $("s-ffmpeg")) $("s-ffmpeg").value = s.ffmpegPath ?? "";
+    if (document.activeElement !== $("s-videos")) $("s-videos").value = s.parallelVideos ?? "";
+    if (document.activeElement !== $("s-segments")) $("s-segments").value = s.parallelSegments ?? "";
+    $("s-tray").checked = !!s.closeToTray;
+
+    const ffmpeg = $("s-ffmpeg-status");
+    ffmpeg.textContent = state.ffmpeg ? `Found: ${state.ffmpeg}` : "Not found. Videos can't be saved without it; classes get their resources only.";
+    ffmpeg.className = "help status " + (state.ffmpeg ? "ok" : "bad");
+}
+
+async function change(fn) {
+    try {
+        await fn();
+        $("settings-error").hidden = true;
+    } catch (err) {
+        $("settings-error").textContent = text(err);
+        $("settings-error").hidden = false;
+        fillSettings(); // back to what is saved
+    }
+}
+
+const save = (patch) => () => change(() => Service.SaveSettings({ ...copySettings(state.settings), ...patch }));
+
+// ---------- wiring ----------
+function wireAdd() {
+    $("add-form").addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const url = $("url").value.trim();
+        if (!url || adding) return;
+        adding = true;
+        $("add-button").disabled = true;
+        $("add-button").textContent = "Reading…";
+        showError("");
+        try {
+            await Service.Add(url);
+            $("url").value = "";
+        } catch (err) {
+            showError(text(err));
+        } finally {
+            adding = false;
+            $("add-button").disabled = false;
+            $("add-button").textContent = "Add class";
+        }
+    });
+    $("url").addEventListener("input", () => showError(""));
+}
+
+// What the buttons in the banners and the empty state do.
+const DOERS = {
+    "pick-cookies": () => Service.PickCookiesFile(),
+    "pick-ffmpeg": () => Service.PickFFmpeg(),
+    "ffmpeg-site": () => Service.OpenExternal(FFMPEG_SITE),
+    release: () => Service.OpenExternal(state.update.url),
+    "dismiss-update": async () => {
+        dismissedUpdate = state.update.version;
+        renderBanners();
+    },
+};
+
+function wireBanners() {
+    // The banners are redrawn whenever the state changes, so their buttons
+    // are answered here rather than one by one.
+    $("banners").addEventListener("click", async (event) => {
+        const button = event.target.closest("[data-do]");
+        const doer = button && DOERS[button.dataset.do];
+        if (!doer) return;
+        try {
+            await doer();
+        } catch (err) {
+            showError(text(err));
+        }
+    });
+    const act = async (what) => {
+        try {
+            await what();
+        } catch (err) {
+            showError(text(err));
+        }
+    };
+    $("empty-cookies").addEventListener("click", () => act(DOERS["pick-cookies"]));
+    $("clear-history").addEventListener("click", () => act(clearHistory));
+    $("log-folder").addEventListener("click", () => act(() => Service.OpenLogFolder()));
+}
+
+async function download(job) {
+    const draft = drafts.get(job.id) ?? null;
+    if (draft && draft.ticks.size === 0 && !noVideos()) throw new Error("Tick at least one lesson.");
+    // The app is told every time, even when nothing was ticked: whether the
+    // videos are wanted follows from ffmpeg being there now, which may have
+    // changed since the class last downloaded.
+    await Service.Configure(job.id, selection(job, draft));
+    drafts.delete(job.id);
+    await Service.Start([job.id]);
+}
+
+// fold shows a class without its lessons, or with them again. The card is
+// done at once; the app is told, so that it stays so when the window is drawn
+// again and at the next start.
+async function fold(job, card) {
+    const collapsed = !card.classList.contains("collapsed");
+    card.classList.toggle("collapsed", collapsed);
+    const title = card.querySelector(".card-head h2");
+    title.setAttribute("aria-expanded", String(!collapsed));
+    title.title = (collapsed ? "Show" : "Hide") + " the lessons";
+    await Service.SetCollapsed(job.id, collapsed);
+}
+
+// clearHistory takes every class off the list, once the user says so. The
+// files that were downloaded stay.
+async function clearHistory() {
+    if (confirm("Take every class off the list? The files that were downloaded stay.")) await Service.ClearHistory();
+}
+
+function wireJobs() {
+    const list = $("jobs");
+    list.addEventListener("click", async (event) => {
+        const button = event.target.closest("[data-do]");
+        if (!button || button.disabled) return;
+        const job = jobOf(button.closest(".card").dataset.id);
+        try {
+            switch (button.dataset.do) {
+                case "download": await download(job); break;
+                case "retry": await Service.Start([job.id]); break;
+                case "cancel": await Service.Cancel([job.id]); break;
+                case "remove": await Service.Remove([job.id]); break;
+                case "folder": await Service.OpenFolder(job.id); break;
+                case "fold": await fold(job, button.closest(".card")); break;
+                case "all":
+                case "none": {
+                    const draft = draftOf(job);
+                    draft.ticks = new Set();
+                    if (button.dataset.do === "all") for (const l of job.lessons) if (canPick(l)) draft.ticks.add(l.number);
+                    renderJob(job);
+                }
+            }
+        } catch (err) {
+            showError(text(err));
+        }
+    });
+    // A title that has the keyboard folds with Enter and Space, as a button does.
+    list.addEventListener("keydown", (event) => {
+        if (event.key !== "Enter" && event.key !== " ") return;
+        const title = event.target.closest('[data-do="fold"]');
+        if (!title) return;
+        event.preventDefault();
+        title.click();
+    });
+    list.addEventListener("change", (event) => {
+        const card = event.target.closest(".card");
+        if (!card) return;
+        const job = jobOf(card.dataset.id);
+        const input = event.target;
+        if (!input.classList.contains("tick") && !input.classList.contains("quality") && !input.classList.contains("resources")) return;
+        const draft = draftOf(job);
+        if (input.classList.contains("tick")) {
+            const number = Number(input.closest(".lesson").dataset.lesson);
+            if (input.checked) draft.ticks.add(number);
+            else draft.ticks.delete(number);
+        } else if (input.classList.contains("quality")) {
+            draft.quality = input.value;
+        } else {
+            draft.resources = input.checked;
+        }
+        renderJob(job);
+    });
+}
+
+function wireLog() {
+    $("log-toggle").addEventListener("click", () => {
+        logOpen = !logOpen;
+        $("log").hidden = !logOpen;
+        $("log-toggle").setAttribute("aria-expanded", String(logOpen));
+        $("log").textContent = logText();
+        $("log").scrollTop = $("log").scrollHeight;
+    });
+}
+
+function wireSettings() {
+    $("settings-open").addEventListener("click", () => {
+        fillSettings();
+        $("settings-error").hidden = true;
+        $("settings").showModal();
+    });
+    $("pick-cookies").addEventListener("click", () => change(() => Service.PickCookiesFile()));
+    $("pick-output").addEventListener("click", () => change(() => Service.PickOutputDir()));
+    $("pick-ffmpeg").addEventListener("click", () => change(() => Service.PickFFmpeg()));
+    $("clear-ffmpeg").addEventListener("click", save({ ffmpegPath: "" }));
+    $("ffmpeg-link").addEventListener("click", () => Service.OpenExternal(FFMPEG_SITE).catch((err) => showError(text(err))));
+    $("s-ffmpeg").addEventListener("change", (event) => save({ ffmpegPath: event.target.value.trim() })());
+    $("s-videos").addEventListener("change", (event) => save({ parallelVideos: Number(event.target.value) })());
+    $("s-segments").addEventListener("change", (event) => save({ parallelSegments: Number(event.target.value) })());
+    $("s-tray").addEventListener("change", (event) => save({ closeToTray: event.target.checked })());
+    $("quit").addEventListener("click", async () => {
+        if (state.busy && !confirm("Classes are still downloading. Stop them and quit?")) return;
+        await Service.Quit();
+    });
+}
+
+// ---------- start ----------
+// Listening comes first, so that nothing the app says from now on is missed.
+Events.On("state", guarded(showState));
+Events.On("progress", guarded(showProgress));
+Events.On("log", guarded(addLog));
+
+wireAdd();
+wireBanners();
+wireJobs();
+wireLog();
+wireSettings();
+
+try {
+    showState(await Service.State());
+} catch (err) {
+    showError("The app didn't answer: " + text(err));
+}

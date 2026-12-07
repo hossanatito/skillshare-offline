@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strconv"
 
 	"github.com/sardanioss/httpcloak"
 )
@@ -15,7 +16,9 @@ const maxPlaylistBytes = 10 << 20
 // response is the part of an HTTP response the downloader uses.
 type response struct {
 	StatusCode int
-	Body       io.ReadCloser
+	// ContentLength is the body's length in bytes, or -1 when unknown.
+	ContentLength int64
+	Body          io.ReadCloser
 }
 
 // fetcher makes GET requests. The real one uses httpcloak; tests use the
@@ -36,7 +39,11 @@ func (f cloakFetcher) Get(ctx context.Context, url string) (*response, error) {
 	if body == nil {
 		body = io.NopCloser(eofReader{})
 	}
-	return &response{StatusCode: resp.StatusCode, Body: body}, nil
+	return &response{
+		StatusCode:    resp.StatusCode,
+		ContentLength: contentLength(resp.GetHeader("Content-Length")),
+		Body:          body,
+	}, nil
 }
 
 func (f cloakFetcher) Close() { f.c.Close() }
@@ -52,10 +59,24 @@ func (f stdFetcher) Get(ctx context.Context, url string) (*response, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &response{StatusCode: resp.StatusCode, Body: resp.Body}, nil
+	return &response{
+		StatusCode:    resp.StatusCode,
+		ContentLength: resp.ContentLength,
+		Body:          resp.Body,
+	}, nil
 }
 
 func (f stdFetcher) Close() { f.c.CloseIdleConnections() }
+
+// contentLength reads a Content-Length header. It is -1 when the header is
+// missing or not a number.
+func contentLength(header string) int64 {
+	n, err := strconv.ParseInt(header, 10, 64)
+	if err != nil || n < 0 {
+		return -1
+	}
+	return n
+}
 
 type eofReader struct{}
 

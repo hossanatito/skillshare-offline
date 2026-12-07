@@ -1,4 +1,5 @@
 BINARY_NAME := skillshare-dl
+GUI_NAME    := skillshare-dl-gui
 BUILD_DIR   := dist
 VERSION     ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS     := -s -w -X main.version=$(VERSION)
@@ -8,7 +9,7 @@ GOOS   ?= $(shell go env GOOS)
 GOARCH ?= $(shell go env GOARCH)
 EXT    := $(if $(filter windows,$(GOOS)),.exe,)
 
-.PHONY: all build test vet fmt-check check clean build-all dist-one
+.PHONY: all build test vet fmt-check check clean build-all dist-one gui-dev gui-build
 
 all: check build
 
@@ -41,5 +42,19 @@ build-all:
 	$(MAKE) dist-one GOOS=darwin GOARCH=arm64
 	$(MAKE) dist-one GOOS=windows GOARCH=amd64
 
+# The Windows desktop app is built with the Wails CLI, on Windows:
+#   go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
+# The page needs Node; its packages are installed on the first build.
+
+# Runs the desktop app with the page reloading as it is edited
+gui-dev:
+	cd gui && wails3 dev
+
+# dist/skillshare-dl-gui-windows-amd64.exe, with VERSION stamped in
+gui-build:
+	cd gui && wails3 task build VERSION=$(VERSION)
+	mkdir -p $(BUILD_DIR)
+	cp gui/bin/$(GUI_NAME).exe $(BUILD_DIR)/$(GUI_NAME)-windows-amd64.exe
+
 clean:
-	rm -rf $(BUILD_DIR)
+	rm -rf $(BUILD_DIR) gui/bin

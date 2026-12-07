@@ -1,0 +1,7 @@
+.task
+.wails
+bin
+frontend/bindings
+frontend/dist
+frontend/node_modules
+*.syso

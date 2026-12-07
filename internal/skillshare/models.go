@@ -68,8 +68,10 @@ func (c *ClassData) GetSessions() []Session {
 
 // Lesson is a simplified representation for downloading
 type Lesson struct {
-	Title     string
-	StreamURL string // link to the stream endpoint that returns the HLS manifest URL
+	Title    string
+	Duration string // the video's length, as Skillshare formats it
+	// StreamURL links to the stream endpoint that returns the HLS manifest URL.
+	StreamURL string
 }
 
 // ToLessons converts class data sessions to simplified Lesson structs, in
@@ -81,6 +83,7 @@ func (c *ClassData) ToLessons() []Lesson {
 	for _, s := range sessions {
 		lessons = append(lessons, Lesson{
 			Title:     s.Title,
+			Duration:  s.VideoDuration,
 			StreamURL: s.Links.Stream.Href,
 		})
 	}

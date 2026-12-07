@@ -1,0 +1,42 @@
+# This file contains the configuration for this project.
+version: '3'
+
+# Information embedded in the Windows executable (see windows/info.json).
+info:
+  companyName: "hossanatito"
+  productName: "Skillshare Offline"
+  productIdentifier: "com.hossanatito.skillshare-offline.gui"
+  description: "Skillshare Offline Downloader"
+  copyright: "MIT License"
+  comments: "Windows desktop app for skillshare-dl"
+  version: "0.1.0"
+
+# Dev mode configuration
+dev_mode:
+  root_path: .
+  log_level: warn
+  debounce: 1000
+  ignore:
+    dir:
+      - .git
+      - node_modules
+      - frontend
+      - bin
+    file:
+      - .DS_Store
+      - .gitignore
+      - .gitkeep
+      - "*_test.go"
+    watched_extension:
+      - "*.go"
+      - "*.js" # Watch for changes to JS/TS files included using the //wails:include directive.
+      - "*.ts" # The frontend directory will be excluded entirely by the setting above.
+    git_ignore: true
+  executes:
+    - cmd: wails3 build DEV=true
+      type: blocking
+    - cmd: wails3 task common:dev:frontend
+      type: background
+    - cmd: wails3 task run
+      type: primary
+      exit_policy: shutdown
