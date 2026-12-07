@@ -10,7 +10,21 @@
 | `Ctrl+L` | Puts the cursor in the address box |
 | `Ctrl+,` | Opens Settings |
 | `Ctrl+1` | Goes back to the classes |
-| `Esc` | Leaves Settings, or closes the log |
+| `Ctrl+2` | Opens the Library |
+| `Esc` | Leaves the player or Settings, or closes the log |
+
+In the player:
+
+| Keys | Does |
+| ---- | ---- |
+| `Space` or `K` | Plays or pauses |
+| `←` `→` | 5 seconds back or on |
+| `J` `L` | 10 seconds back or on |
+| `F` | Full screen |
+| `M` | Mute |
+| `N` `P` | Next or previous lesson |
+| `C` | Subtitles on or off |
+| `[` `]` | Slower or faster |
 
 ## Building
 
@@ -35,6 +49,7 @@ That puts `dist/skillshare-dl-gui-windows-amd64.exe` next to the command-line to
 | `logging.go`     | The log file                                                                                                     |
 | `notify.go`      | The Windows notification when a class has finished, and what clicking it does                                    |
 | `autostart.go`   | Starting with Windows, through the user's `Run` key in the registry                                              |
+| `library.go`     | The Library: the saved classes, watch progress, and opening a class folder (`internal/library` does the work) |
 | `frontend/`      | The page: plain HTML, CSS and JavaScript, no framework                                                          |
 
 Two rules hold it together:

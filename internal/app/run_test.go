@@ -322,8 +322,10 @@ func TestRunNoResources(t *testing.T) {
 		t.Errorf("result = %+v, err = %v; want the missing guide counted as a failure", res, err)
 	}
 	entries, _ := os.ReadDir(class.Dir)
-	if len(entries) != 0 {
-		t.Errorf("class folder is not empty: %v", entries)
+	for _, e := range entries {
+		if e.Name() != InfoFile {
+			t.Errorf("class folder holds %s; only %s was expected", e.Name(), InfoFile)
+		}
 	}
 }
 

@@ -47,6 +47,7 @@ func (s *Service) defaults() queue.Defaults {
 		FFmpeg:           s.ffmpeg(),
 		ParallelVideos:   s.settings.ParallelVideos,
 		ParallelSegments: s.settings.ParallelSegments,
+		SkipSubtitles:    !s.settings.Subtitles,
 	}
 }
 

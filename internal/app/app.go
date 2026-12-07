@@ -136,6 +136,9 @@ type Options struct {
 	Quality       string
 	SkipVideos    bool
 	SkipResources bool
+	// SkipSubtitles leaves out the subtitles that are saved next to each
+	// video when the class has them.
+	SkipSubtitles bool
 	// ParallelVideos is how many videos download at once (at most
 	// MaxParallelVideos; 0 means DefaultParallelVideos).
 	ParallelVideos int

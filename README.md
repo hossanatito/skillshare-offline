@@ -98,6 +98,7 @@ Run `./skillshare-dl help` to list commands.
 | `--list-qualities` |       | List the qualities the class offers, then exit              | `false`         |
 | `--skip-videos`    |       | Skip video downloads (resources only)                       | `false`         |
 | `--skip-resources` |       | Skip class resources/attachments                            | `false`         |
+| `--skip-subtitles` |       | Skip the subtitles saved next to each video                 | `false`         |
 | `--parallel-videos`   |  | Videos downloaded at once (1–8)                          | `2`             |
 | `--parallel-segments` |  | Pieces of each video downloaded at once (1–16)           | `4`             |
 | `--verbose`        | `-v`  | Enable debug logging                                        | `false`         |
@@ -112,11 +113,17 @@ Lessons are numbered in class order (by the lesson rank Skillshare provides). Ti
 downloads/
 └── [123456] Class Title/
     ├── 01. Introduction.mp4
+    ├── 01. Introduction.vtt   subtitles, when the class has them
     ├── 02. ....mp4
+    ├── playlist.m3u8          the videos in order, for any media player
+    ├── class.json             title, teacher and lessons, for the app's library
+    ├── cover.jpg              the class picture
     └── resources/
         ├── Project_Instructions.html
         └── attachment.zip
 ```
+
+A class with subtitles in several languages gets one file per language, such as `01. Introduction.en.vtt`.
 
 ## Windows desktop app
 

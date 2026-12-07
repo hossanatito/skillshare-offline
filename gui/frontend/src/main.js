@@ -6,6 +6,7 @@
 import {Events} from "@wailsio/runtime";
 import {Service} from "../bindings/github.com/hossanatito/skillshare-offline/gui";
 import {drawIcons, icon} from "./icons.js";
+import {leavePlayer, openFolder, playerKey, refreshLibrary, wireLibrary} from "./library.js";
 
 const FFMPEG_SITE = "https://ffmpeg.org/download.html";
 
@@ -75,7 +76,24 @@ function showState(next) {
     renderBanners();
     renderJobs();
     if (!$("settings").hidden) fillSettings();
+    noticeSaved(next.jobs);
 }
+
+// When more lessons are saved, the library has more to show. It is read
+// again then, once things quieten down.
+let savedKey = null;
+let libraryTimer = null;
+function noticeSaved(jobs) {
+    const key = jobs.map((j) => `${j.id}:${j.lessonsDone}`).join(",") + "|" + state.settings.outputDir;
+    if (key === savedKey) return;
+    const first = savedKey === null;
+    savedKey = key;
+    clearTimeout(libraryTimer);
+    libraryTimer = setTimeout(refreshLibrary, first ? 0 : 1500);
+}
+
+// folderOf is the name of a class' folder, the last part of its path.
+const folderOf = (dir) => String(dir ?? "").split(/[\\/]/).filter(Boolean).pop() ?? "";
 
 // The runtime drops a listener that fails, and says nothing: from then on
 // the window would show nothing new, quietly. So a failure is caught, shown
@@ -258,6 +276,9 @@ function actionsHTML(job, draft, pickable) {
         if (secondary) b.push(secondary);
     }
     if (!job.title && job.state === "failed") b.push(`<button class="primary" data-do="retry">${icon("arrow-clockwise")}Try again</button>`);
+    if (job.lessons.some((l) => l.state === "done" || l.state === "exists") && job.dir) {
+        b.push(`<button data-do="watch" title="Watch this class in the library">${icon("play")}Watch</button>`);
+    }
     // The folder exists once a download has started in it.
     if (job.lessons.length && ["running", "done", "cancelled", "failed"].includes(job.state)) b.push(`<button data-do="folder">${icon("folder-open")}Open folder</button>`);
     if (job.state !== "queued" && job.state !== "running") b.push(`<button class="ghost" data-do="remove" title="Take this class off the list. Its files stay.">${icon("trash")}Remove</button>`);
@@ -448,6 +469,7 @@ const copySettings = (s) => ({
     notify: !!s.notify,
     theme: s.theme ?? "",
     startWithWindows: !!s.startWithWindows,
+    subtitles: !!s.subtitles,
 });
 
 function fillSettings() {
@@ -460,6 +482,7 @@ function fillSettings() {
     if (document.activeElement !== $("s-segments")) $("s-segments").value = s.parallelSegments ?? "";
     $("s-tray").checked = !!s.closeToTray;
     $("s-notify").checked = !!s.notify;
+    $("s-subtitles").checked = !!s.subtitles;
     $("s-autostart").checked = !!s.startWithWindows;
     for (const radio of document.querySelectorAll('input[name="theme"]')) radio.checked = radio.value === (s.theme ?? "");
 
@@ -590,6 +613,7 @@ function wireJobs() {
                 case "cancel": await Service.Cancel([job.id]); break;
                 case "remove": await Service.Remove([job.id]); break;
                 case "folder": await Service.OpenFolder(job.id); break;
+                case "watch": await openFolder(folderOf(job.dir)); break;
                 case "fold": await fold(job, button.closest(".card")); break;
                 case "all":
                 case "none": {
@@ -631,23 +655,31 @@ function wireJobs() {
     });
 }
 
-// showView shows the list of classes or the settings, one page at a time.
-// Asking for the page already shown takes it back to its top.
+// The pages, and the item of the rail each one lights up.
+const VIEWS = { classes: "view-classes", library: "view-library", player: "view-player", settings: "settings" };
+const NAV_OF = { player: "library" };
+const currentView = () => Object.keys(VIEWS).find((name) => !$(VIEWS[name]).hidden) ?? "classes";
+
+// showView shows one page at a time. Asking for the page already shown takes
+// it back to its top.
 function showView(name) {
     const scroller = document.querySelector(".scroller");
-    const current = $("settings").hidden ? "classes" : "settings";
+    const current = currentView();
     if (name === current) {
         scroller.scrollTo({ top: 0, behavior: "smooth" });
         return;
     }
+    if (current === "player") leavePlayer();
     if (name === "settings") {
         fillSettings();
         $("settings-error").hidden = true;
     }
-    $("view-classes").hidden = name !== "classes";
-    $("settings").hidden = name !== "settings";
+    if (name === "library") refreshLibrary();
+    for (const [view, id] of Object.entries(VIEWS)) $(id).hidden = view !== name;
+    document.querySelector(".main").classList.toggle("watching", name === "player");
+    const lit = NAV_OF[name] ?? name;
     for (const item of document.querySelectorAll(".nav-item[data-view]")) {
-        const on = item.dataset.view === name;
+        const on = item.dataset.view === lit;
         item.classList.toggle("active", on);
         if (on) item.setAttribute("aria-current", "page");
         else item.removeAttribute("aria-current");
@@ -686,6 +718,7 @@ function wireSettings() {
     $("s-segments").addEventListener("change", (event) => save({ parallelSegments: Number(event.target.value) })());
     $("s-tray").addEventListener("change", (event) => save({ closeToTray: event.target.checked })());
     $("s-notify").addEventListener("change", (event) => save({ notify: event.target.checked })());
+    $("s-subtitles").addEventListener("change", (event) => save({ subtitles: event.target.checked })());
     $("s-autostart").addEventListener("change", (event) => save({ startWithWindows: event.target.checked })());
     for (const radio of document.querySelectorAll('input[name="theme"]')) {
         radio.addEventListener("change", () => {
@@ -734,12 +767,15 @@ const typing = (el) => el instanceof HTMLElement && (el.isContentEditable || ["I
 function wireKeys() {
     document.addEventListener("keydown", (event) => {
         if (event.key === "Escape") {
+            if (document.fullscreenElement) return; // the browser leaves full screen
             if (logOpen) $("log-toggle").click();
-            else if (!$("settings").hidden) showView("classes");
+            else if (currentView() === "player") showView("library");
+            else if (currentView() !== "classes") showView("classes");
             else return;
             event.preventDefault();
             return;
         }
+        if (currentView() === "player" && playerKey(event)) return;
         if (!event.ctrlKey || event.altKey || event.shiftKey || event.metaKey) return;
         const key = event.key.toLowerCase();
         if (key === "l") {
@@ -750,6 +786,8 @@ function wireKeys() {
             showView("settings");
         } else if (key === "1") {
             showView("classes");
+        } else if (key === "2") {
+            showView("library");
         } else {
             return;
         }
@@ -782,6 +820,14 @@ wireLog();
 wireNav();
 wireKeys();
 wireSettings();
+wireLibrary({
+    show: showView,
+    changed: (classes) => {
+        $("library-count").textContent = String(classes.length);
+        $("library-count").hidden = classes.length === 0;
+        $("library-path").textContent = state?.settings.outputDir ?? "";
+    },
+});
 
 try {
     showState(await Service.State());

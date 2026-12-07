@@ -23,6 +23,7 @@ type Config struct {
 	Verbose       bool
 	SkipVideos    bool
 	SkipResources bool
+	SkipSubtitles bool
 	ListQualities bool
 
 	ParallelVideos   int
@@ -71,6 +72,7 @@ func (c *Config) Flags() *flag.FlagSet {
 	fs.BoolVar(&c.Verbose, "v", false, "enable verbose output (shorthand)")
 	fs.BoolVar(&c.SkipVideos, "skip-videos", false, "Skip video downloads")
 	fs.BoolVar(&c.SkipResources, "skip-resources", false, "Skip resource/attachment downloads")
+	fs.BoolVar(&c.SkipSubtitles, "skip-subtitles", false, "Skip the subtitles saved next to each video")
 	return fs
 }
 
@@ -181,6 +183,7 @@ func runDownload(ctx context.Context, cfg Config) error {
 		Quality:          cfg.Quality,
 		SkipVideos:       cfg.SkipVideos,
 		SkipResources:    cfg.SkipResources,
+		SkipSubtitles:    cfg.SkipSubtitles,
 		ParallelVideos:   cfg.ParallelVideos,
 		ParallelSegments: cfg.ParallelSegments,
 	}, cliReporter{})

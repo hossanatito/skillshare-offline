@@ -16,6 +16,7 @@ import (
 
 	"github.com/hossanatito/skillshare-offline/internal/app"
 	"github.com/hossanatito/skillshare-offline/internal/desktop"
+	"github.com/hossanatito/skillshare-offline/internal/library"
 	"github.com/hossanatito/skillshare-offline/internal/queue"
 	"github.com/hossanatito/skillshare-offline/internal/settings"
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -30,12 +31,13 @@ type Service struct {
 	app    *application.App
 	window *application.WebviewWindow
 
-	appDir    string       // where the program is; an ffmpeg beside it is used
-	queue     *queue.Queue // the classes to download
-	notes     *notifier    // shows Windows notifications; nil in tests
-	closing   atomic.Bool  // the app is quitting: what stops now is no news
-	pageReady atomic.Bool  // the page asked for its first picture, so it listens now
-	dirty     atomic.Bool  // the page's picture of the app is out of date
+	appDir    string            // where the program is; an ffmpeg beside it is used
+	queue     *queue.Queue      // the classes to download
+	notes     *notifier         // shows Windows notifications; nil in tests
+	progress  *library.Progress // how far each lesson of the library was watched
+	closing   atomic.Bool       // the app is quitting: what stops now is no news
+	pageReady atomic.Bool       // the page asked for its first picture, so it listens now
+	dirty     atomic.Bool       // the page's picture of the app is out of date
 	// historyFile is where the list of classes is kept between starts, and ""
 	// when nothing is kept (in a test, which has nothing of the user's).
 	historyFile  string
@@ -69,6 +71,7 @@ func newService() *Service {
 	}
 
 	s.queue = s.newQueue()
+	s.openProgress()
 	if path, err := settings.HistoryPath(); err == nil {
 		s.historyFile = path
 		s.restoreHistory()

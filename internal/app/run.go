@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 
@@ -43,6 +44,17 @@ func (c *Class) Run(ctx context.Context, client *skillshare.Client, o Options, r
 	// Videos download in parallel, so the reporter is called from several
 	// goroutines. One call at a time keeps the events in order.
 	rep := serialReporter{rep: reporter}
+
+	// Describe the class in its folder, so the library can show it offline.
+	if err := os.MkdirAll(c.Dir, 0o755); err != nil {
+		return Result{}, err
+	}
+	if err := c.saveCover(ctx); err != nil && ctx.Err() == nil {
+		rep.Log(LevelDebug, fmt.Sprintf("Class picture not saved: %v", redact.Error(err)))
+	}
+	if err := c.writeInfo(); err != nil {
+		rep.Log(LevelWarn, fmt.Sprintf("Could not save %s: %v", InfoFile, err))
+	}
 
 	var res Result
 	if !o.SkipResources {
@@ -98,6 +110,21 @@ func (c *Class) Run(ctx context.Context, client *skillshare.Client, o Options, r
 		},
 	})
 	defer downloader.Close()
+
+	// subtitles saves lesson i's subtitles next to its video. Missing
+	// subtitles never fail the lesson.
+	subtitles := func(i int, videoURL, video string, existed bool) {
+		if o.SkipSubtitles || ctx.Err() != nil || (existed && hasSubtitles(video)) {
+			return
+		}
+		saved, err := downloader.DownloadSubtitles(ctx, videoURL, video)
+		if err != nil && ctx.Err() == nil {
+			rep.Log(LevelWarn, fmt.Sprintf("[%d] Subtitles not saved: %v", i+1, redact.Error(err)))
+		}
+		if len(saved) > 0 {
+			rep.Log(LevelDebug, fmt.Sprintf("[%d] Saved %d subtitle file(s)", i+1, len(saved)))
+		}
+	}
 
 	renamed, err := reuseRenumberedVideos(c.Dir, wanted)
 	for _, line := range renamed {
@@ -183,6 +210,7 @@ func (c *Class) Run(ctx context.Context, client *skillshare.Client, o Options, r
 				rep.Log(LevelDebug, fmt.Sprintf("[%d/%d] Exists: %s", i+1, totalLessons, lesson.Title))
 				rep.Lesson(LessonUpdate{Number: i + 1, State: LessonExists, File: outputFile})
 				atomic.AddInt32(&successCount, 1)
+				subtitles(i, videoURL, outputFile, true)
 				return
 			}
 
@@ -204,12 +232,17 @@ func (c *Class) Run(ctx context.Context, client *skillshare.Client, o Options, r
 			rep.Lesson(LessonUpdate{Number: i + 1, State: LessonDone, File: outputFile, Resolution: resolution})
 			rep.Log(LevelDebug, fmt.Sprintf("[%d/%d] Saved at %s: %s", i+1, totalLessons, resolution, lesson.Title))
 			atomic.AddInt32(&successCount, 1)
+			subtitles(i, videoURL, outputFile, false)
 		}(i, lesson)
 	}
 
 	// Always wait, even when cancelled, so ffmpeg and partial files are
 	// cleaned up before Run returns.
 	wg.Wait()
+
+	if err := c.writePlaylist(); err != nil {
+		rep.Log(LevelWarn, fmt.Sprintf("Could not save %s: %v", PlaylistFile, err))
+	}
 
 	res.VideosDone = int(successCount)
 	res.VideosFailed = int(failCount)
@@ -260,4 +293,21 @@ func (s *serialReporter) Resource(u ResourceUpdate) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.rep.Resource(u)
+}
+
+// hasSubtitles reports whether a subtitle file sits next to the video: its
+// name without the extension, then anything, then ".vtt".
+func hasSubtitles(video string) bool {
+	base := strings.TrimSuffix(filepath.Base(video), filepath.Ext(video))
+	entries, err := os.ReadDir(filepath.Dir(video))
+	if err != nil {
+		return false
+	}
+	for _, e := range entries {
+		name := e.Name()
+		if strings.HasPrefix(name, base+".") && strings.HasSuffix(strings.ToLower(name), ".vtt") && !strings.Contains(name, ".part.") {
+			return true
+		}
+	}
+	return false
 }

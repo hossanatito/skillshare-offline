@@ -36,6 +36,9 @@ type Settings struct {
 	// Notify shows a Windows notification when a class has finished, failed
 	// or was stopped.
 	Notify bool `json:"notify"`
+	// Subtitles saves a class' subtitles next to its videos, when it has
+	// any.
+	Subtitles bool `json:"subtitles"`
 	// Theme is the window's look: ThemeLight, ThemeDark, or ThemeSystem
 	// (empty) to follow Windows.
 	Theme string `json:"theme,omitempty"`
@@ -79,6 +82,16 @@ func HistoryPath() (string, error) {
 	return filepath.Join(dir, "history.json"), nil
 }
 
+// WatchPath is where the library remembers how far each lesson was
+// watched.
+func WatchPath() (string, error) {
+	dir, err := appDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "watch.json"), nil
+}
+
 // appDir is the folder in the user's application data folder where the app
 // keeps what it remembers between launches.
 func appDir() (string, error) {
@@ -108,6 +121,7 @@ func Default() Settings {
 		ParallelSegments: cloudflare.DefaultSegmentConcurrency,
 		CloseToTray:      true,
 		Notify:           true,
+		Subtitles:        true,
 	}
 	s.OutputDir, _ = DefaultOutputDir()
 	return s

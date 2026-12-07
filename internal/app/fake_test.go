@@ -30,10 +30,11 @@ const testClassJSON = `{
   "web_url": "https://www.skillshare.com/en/classes/watercolor-basics/42",
   "num_videos": 3,
   "total_videos_duration": "1h 2m",
+  "image_huge": "https://static.skillshare.com/images/42.jpg",
   "_embedded": {
     "teacher": {"id": 7, "full_name": "Ada Lovelace"},
     "sessions": {"_embedded": {"sessions": [
-      {"title": "Welcome", "rank": 1, "video_duration": "10:00",
+      {"title": "Welcome", "rank": 1, "video_duration": "10:00", "video_duration_seconds": 600,
        "_links": {"stream": {"href": "/sessions/1/stream"}}},
       {"title": "No video here", "rank": 2, "_links": {}},
       {"title": "Washes", "rank": 3, "video_duration": "12:30",

@@ -32,6 +32,10 @@
                 <i data-icon="stack"></i><span class="nav-label">Classes</span>
                 <span id="nav-count" class="nav-count" hidden></span>
             </button>
+            <button id="nav-library" class="nav-item" type="button" data-view="library" title="Library (Ctrl+2)">
+                <i data-icon="play-circle"></i><span class="nav-label">Library</span>
+                <span id="library-count" class="nav-count" hidden></span>
+            </button>
             <button id="settings-open" class="nav-item" type="button" data-view="settings" title="Settings (Ctrl+,)">
                 <i data-icon="gear-six"></i><span class="nav-label">Settings</span>
             </button>
@@ -92,6 +96,91 @@
                 <section id="jobs" class="jobs"></section>
             </section>
 
+            <!-- The classes saved on this computer -->
+            <section id="view-library" class="view library" aria-labelledby="library-title" hidden>
+                <header class="top">
+                    <div>
+                        <h1 id="library-title">Library</h1>
+                        <p class="sub">Everything you saved, ready to watch offline. Picks up where you left off.</p>
+                    </div>
+                    <label class="search">
+                        <i data-icon="magnifying-glass"></i>
+                        <input id="library-search" type="search" spellcheck="false" placeholder="Search" aria-label="Search the library"/>
+                    </label>
+                </header>
+                <p id="library-error" class="inline-error" role="alert" hidden></p>
+
+                <section id="library-continue" class="continue" hidden></section>
+
+                <section id="library-empty" class="empty" hidden>
+                    <img class="empty-mark" src="/logo.svg" alt="" width="48" height="48"/>
+                    <h2>Nothing to watch yet</h2>
+                    <p class="muted">Classes you download show up here, from <span id="library-path" class="path"></span></p>
+                    <p><button id="library-to-classes" class="primary" type="button">Add a class</button></p>
+                </section>
+                <p id="library-none" class="muted none" hidden>No class matches that search.</p>
+
+                <div id="library-grid" class="shelf"></div>
+            </section>
+
+            <!-- Watching one class -->
+            <section id="view-player" class="view player" aria-labelledby="player-title" hidden>
+                <header class="player-top">
+                    <button id="player-back" class="ghost back" type="button" title="Back to the library (Esc)"><i data-icon="arrow-left"></i>Library</button>
+                    <div class="player-tools">
+                        <button id="player-resources" class="ghost" type="button" title="Open the class resources folder" hidden><i data-icon="paperclip"></i>Resources</button>
+                        <button id="player-folder" class="ghost" type="button" title="Show the class folder in Explorer"><i data-icon="folder-open"></i>Folder</button>
+                    </div>
+                </header>
+
+                <div class="player-body">
+                    <div class="stage">
+                        <div class="screen">
+                            <video id="video" controls preload="metadata" playsinline></video>
+                            <p id="video-error" class="screen-error" hidden></p>
+                        </div>
+
+                        <div class="now-playing">
+                            <div class="now-text">
+                                <p id="now-kicker" class="kicker"></p>
+                                <h1 id="player-title"></h1>
+                                <p id="player-sub" class="muted"></p>
+                            </div>
+                            <div class="now-nav">
+                                <button id="prev" type="button" title="Previous lesson (P)" aria-label="Previous lesson"><i data-icon="skip-back"></i></button>
+                                <button id="next" class="primary" type="button" title="Next lesson (N)"><i data-icon="skip-forward"></i>Next lesson</button>
+                            </div>
+                        </div>
+
+                        <div class="controls">
+                            <div class="segmented speed" role="radiogroup" aria-label="Speed" title="Speed ([ and ] change it)">
+                                <label><input type="radio" name="speed" value="0.75"/><span>0.75×</span></label>
+                                <label><input type="radio" name="speed" value="1"/><span>1×</span></label>
+                                <label><input type="radio" name="speed" value="1.25"/><span>1.25×</span></label>
+                                <label><input type="radio" name="speed" value="1.5"/><span>1.5×</span></label>
+                                <label><input type="radio" name="speed" value="2"/><span>2×</span></label>
+                            </div>
+                            <label class="cc" title="Subtitles (C turns them on and off)">
+                                <i data-icon="closed-captioning"></i>
+                                <select id="subtitles" aria-label="Subtitles"></select>
+                            </label>
+                            <button id="mark" class="ghost" type="button"><i data-icon="check"></i><span>Mark as watched</span></button>
+                            <button id="full" class="ghost icon-only" type="button" title="Full screen (F)" aria-label="Full screen"><i data-icon="corners-out"></i></button>
+                        </div>
+                        <p class="keys"><kbd>Space</kbd> play or pause <kbd>←</kbd><kbd>→</kbd> 5 seconds <kbd>J</kbd><kbd>L</kbd> 10 seconds <kbd>F</kbd> full screen <kbd>C</kbd> subtitles <kbd>N</kbd> next</p>
+                    </div>
+
+                    <aside class="pane" aria-labelledby="pane-title">
+                        <header>
+                            <h2 id="pane-title">Lessons</h2>
+                            <span id="pane-count" class="muted"></span>
+                        </header>
+                        <div class="bar pane-bar"><i id="pane-bar"></i></div>
+                        <ol id="player-lessons" class="playlist"></ol>
+                    </aside>
+                </div>
+            </section>
+
             <!-- Settings, a page of its own -->
             <form id="settings" class="view settings" aria-labelledby="settings-title" hidden>
                 <header class="top">
@@ -143,6 +232,11 @@
                             <p class="help">Joins each lesson's sound and picture. <button id="ffmpeg-link" class="link" type="button">Where to get it</button></p>
                             <p id="s-ffmpeg-status" class="help status"></p>
                         </div>
+
+                        <label class="check">
+                            <input id="s-subtitles" type="checkbox"/>
+                            Save subtitles with the videos, when a class has them
+                        </label>
                     </div>
                 </section>
 

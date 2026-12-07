@@ -168,6 +168,8 @@ type Defaults struct {
 	FFmpeg           string
 	ParallelVideos   int
 	ParallelSegments int
+	// SkipSubtitles leaves out the classes' subtitles.
+	SkipSubtitles bool
 }
 
 // Deps is how the queue reaches the world. Load and Run are required.
@@ -667,6 +669,7 @@ func (q *Queue) options(job *Job, d Defaults) app.Options {
 		Quality:          job.Selection.Quality,
 		SkipVideos:       job.Selection.SkipVideos,
 		SkipResources:    job.Selection.SkipResources,
+		SkipSubtitles:    d.SkipSubtitles,
 		ParallelVideos:   d.ParallelVideos,
 		ParallelSegments: d.ParallelSegments,
 		Lessons:          job.Selection.Lessons,

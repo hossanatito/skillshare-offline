@@ -1,6 +1,16 @@
 // The page's icons: Phosphor's regular weight, read as SVG text when the page
 // is built, so the app needs nothing from the network to draw them.
 
+import arrowLeft from "@phosphor-icons/core/assets/regular/arrow-left.svg?raw";
+import books from "@phosphor-icons/core/assets/regular/books.svg?raw";
+import check from "@phosphor-icons/core/assets/regular/check.svg?raw";
+import closedCaptioning from "@phosphor-icons/core/assets/regular/closed-captioning.svg?raw";
+import cornersOut from "@phosphor-icons/core/assets/regular/corners-out.svg?raw";
+import magnifyingGlass from "@phosphor-icons/core/assets/regular/magnifying-glass.svg?raw";
+import play from "@phosphor-icons/core/assets/regular/play.svg?raw";
+import playCircle from "@phosphor-icons/core/assets/regular/play-circle.svg?raw";
+import skipBack from "@phosphor-icons/core/assets/regular/skip-back.svg?raw";
+import skipForward from "@phosphor-icons/core/assets/regular/skip-forward.svg?raw";
 import arrowClockwise from "@phosphor-icons/core/assets/regular/arrow-clockwise.svg?raw";
 import arrowCircleDown from "@phosphor-icons/core/assets/regular/arrow-circle-down.svg?raw";
 import broom from "@phosphor-icons/core/assets/regular/broom.svg?raw";
@@ -19,6 +29,16 @@ import trash from "@phosphor-icons/core/assets/regular/trash.svg?raw";
 import warningCircle from "@phosphor-icons/core/assets/regular/warning-circle.svg?raw";
 
 const ICONS = {
+    "arrow-left": arrowLeft,
+    books,
+    check,
+    "closed-captioning": closedCaptioning,
+    "corners-out": cornersOut,
+    "magnifying-glass": magnifyingGlass,
+    play,
+    "play-circle": playCircle,
+    "skip-back": skipBack,
+    "skip-forward": skipForward,
     "arrow-clockwise": arrowClockwise,
     "arrow-circle-down": arrowCircleDown,
     broom,

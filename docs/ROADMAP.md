@@ -14,7 +14,7 @@ The plan for the Windows desktop app (`gui/`) and the download code it shares wi
 | Phase | Theme | Features | Status |
 | ----- | ----- | -------- | ------ |
 | 1 | Quick wins | Notifications, retry failed lessons, theme setting, keyboard shortcuts, start with Windows | Built; to be checked on Windows |
-| 2 | Watch offline | Library and player, subtitles, playlist export | Not started |
+| 2 | Watch offline | Library and player, subtitles, playlist export | Built; to be checked on Windows |
 | 3 | Control downloads | Pause and resume, speed limit, scheduled downloads | Not started |
 | 4 | Get classes in faster | Add many at once, whole teacher or saved list, check for new lessons, easier sign-in | Not started |
 | 5 | Organise the list | Search, filter and sort, class thumbnails, storage view | Not started |
@@ -82,7 +82,9 @@ Light, dark, or follow Windows (the default), on the Settings page.
 
 The app becomes a place to watch saved classes. These three features share the work of reading a class folder back from disk.
 
-### - [ ] 2.1 Library and player
+- [ ] **Checked on Windows.** Every feature below is built, its Go tests pass and the page was tried in Chromium with sample videos. Still to do on a Windows machine: play a real class in the app (seeking included, which depends on WebView2 passing range requests to the handler), check that progress survives a restart, download a class that has captions on Skillshare and see its `.vtt` in the player, open `playlist.m3u8` in VLC, and run the UI test. Tick this, and the phase, once that's done.
+
+### - [x] 2.1 Library and player
 
 A **Library** page in the sidebar showing every class saved in the output folder, including ones downloaded with the command-line tool. Opening a class shows its lessons and plays them in the app.
 
@@ -91,21 +93,25 @@ A **Library** page in the sidebar showing every class saved in the output folder
 - **Progress:** where each lesson was left and which are watched, kept in `watch.json` next to `history.json`. "Continue" opens the last lesson at the last second.
 - **Player controls:** play/pause, seek, speed (0.75× to 2×), full screen, next lesson, and keyboard (Space, ←/→, F).
 - **Done when:** a class saved by the CLI shows up in the Library, plays, and remembers where it was left after a restart.
+- **Built:** `internal/library` reads the class folders (`Scan`), serves their files under `/media/<folder>/<file>` (`Handler`, which accepts only a plain folder name inside the output folder and a plain `.mp4`, `.vtt` or picture name inside it, no links) and keeps `watch.json` (`Progress`). `internal/app` writes `class.json` and `cover.jpg` at the start of every run. The page: `gui/frontend/src/library.js`, a Library page (Ctrl+2) with "Continue watching" and search, and a player page with the lesson list, speed, subtitles, full screen, mark as watched, the next lesson playing on its own, and keys (Space/K, ←/→, J/L, F, M, N, P, C, [ and ]). A lesson counts as watched within 15 seconds of its end (or a twentieth of a short one). Finished classes in the list get a **Watch** button.
 
-### - [ ] 2.2 Subtitles
+### - [x] 2.2 Subtitles
 
 Save each lesson's captions as `NN. Title.vtt` next to its video, and show them in the player with an on/off button.
 
 - **Research first:** the class data the code reads (`internal/skillshare/models.go`) has no captions. Find where Skillshare's player loads them (the Cloudflare Stream manifest may list subtitle tracks, or the site may have its own captions request).
 - **Where:** `internal/cloudflare` or `internal/skillshare` for fetching, `internal/app` for saving next to the video, and a "Get subtitles" tick next to "Get the class resources" in each class card.
 - **Done when:** a class with captions saves a `.vtt` per lesson, the player shows them, and a class without captions downloads as before.
+- **Built:** `internal/cloudflare/subtitles.go` reads the `SUBTITLES` tracks of the stream's master playlist (Cloudflare Stream lists captions there), joins each track's WebVTT pieces into one file and saves it as `NN. Title.vtt`, or `NN. Title.<language>.vtt` when there are several. A failure is a warning and never fails the lesson. Instead of a tick per class it is a setting ("Save subtitles with the videos", on by default) and `--skip-subtitles` for the CLI. Lessons already saved get their subtitles on the next run.
+- **Not confirmed on a real class:** this sandbox can't reach Skillshare, so the track format is the one Cloudflare documents. Cue times are kept as they are; if a real class shows captions out of step, its `X-TIMESTAMP-MAP` needs applying in `mergeWebVTT`.
 
-### - [ ] 2.3 Playlist export
+### - [x] 2.3 Playlist export
 
 Write `playlist.m3u8` in each class folder, listing its lessons in order with their titles, so the class opens as one playlist in VLC, Windows Media Player or Plex.
 
 - **Where:** `internal/app`, at the end of a download, from the same data as `class.json`. The CLI gets it too.
 - **Done when:** opening the file in VLC plays the lessons in order with their titles.
+- **Built:** `writePlaylist` in `internal/app/info.go`, at the end of every run that downloads videos (CLI and app), listing only the videos that are there, with their lengths when Skillshare gives them.
 
 ---
 
@@ -190,6 +196,7 @@ A search box (title or teacher), filter chips (All, Downloading, Finished, Faile
 
 Show the class cover image instead of the letter square, in the list and in the Library.
 
+- **Partly built in Phase 2:** each run saves `cover.jpg` and the Library shows it. What's left is the list of classes.
 - **Where:** the class data already carries `image_thumbnail` and `image_huge` (`internal/skillshare/models.go`). Save the image as `cover.jpg` in the class folder when the class is added, and serve it like the videos (2.1), so it shows offline too. The letter square stays as the fallback.
 - **Done when:** covers show offline after a restart, and a class without one shows its letter.
 

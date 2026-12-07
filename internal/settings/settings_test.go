@@ -221,6 +221,9 @@ func TestNotifyStaysOnForAnOlderFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if !got.Subtitles {
+		t.Error("subtitles are off for an older file; want on")
+	}
 	if !got.Notify || got.Theme != ThemeSystem || got.StartWithWindows {
 		t.Errorf("notify %v, theme %q, start with Windows %v; want on, the system's, off", got.Notify, got.Theme, got.StartWithWindows)
 	}
