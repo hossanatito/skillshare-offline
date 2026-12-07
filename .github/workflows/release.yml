@@ -59,9 +59,48 @@ jobs:
           path: dist/*
           if-no-files-found: error
 
+  # The Windows desktop app: one .exe in a zip. ffmpeg isn't in it; the app
+  # says where to get it.
+  gui:
+    name: Build the Windows desktop app
+    needs: check
+    runs-on: windows-latest
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+
+      - name: Install the Wails CLI
+        run: go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
+
+      - name: Test
+        run: go test ./...
+
+      - name: Build
+        run: make gui-build VERSION=${{ github.ref_name }}
+
+      - name: Zip
+        run: Compress-Archive -Path dist/skillshare-dl-gui-windows-amd64.exe -DestinationPath dist/skillshare-dl-gui-windows-amd64.zip
+
+      - name: Upload Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: skillshare-dl-gui-windows-amd64
+          path: dist/skillshare-dl-gui-windows-amd64.zip
+          if-no-files-found: error
+
   release:
     name: Create Release
-    needs: build
+    needs: [build, gui]
     runs-on: ubuntu-latest
     steps:
       - name: Download all artifacts

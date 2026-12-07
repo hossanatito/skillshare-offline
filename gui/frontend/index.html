@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <meta name="color-scheme" content="light dark"/>
+    <link rel="stylesheet" href="/style.css"/>
+    <title>Skillshare Offline</title>
+</head>
+<body>
+<header class="top">
+    <h1>Skillshare Offline</h1>
+    <span id="version" class="muted"></span>
+    <button id="clear-history" class="ghost" type="button" disabled
+            title="Takes every class off the list. The files that were downloaded stay.">Clear history</button>
+    <button id="settings-open" class="ghost" type="button">Settings</button>
+</header>
+
+<main class="content">
+    <form id="add-form" class="add" autocomplete="off">
+        <input id="url" type="text" spellcheck="false" aria-label="Address of a Skillshare class"
+               placeholder="Paste the address of a class page, like https://www.skillshare.com/en/classes/…"/>
+        <button id="add-button" class="primary" type="submit">Add class</button>
+    </form>
+    <p id="add-error" class="inline-error" role="alert" hidden></p>
+
+    <div id="banners"></div>
+
+    <section id="empty" class="empty" hidden>
+        <h2>Save a class to watch it offline</h2>
+        <ol>
+            <li><strong>Sign in once.</strong> Export your Skillshare sign-in as a <code>cookies.txt</code> file and choose it here.
+                <button id="empty-cookies" class="link" type="button">Choose cookies.txt</button></li>
+            <li><strong>Paste the address of a class</strong> in the box above.</li>
+            <li><strong>Tick the lessons</strong> you want and press Download.</li>
+        </ol>
+        <p class="muted">Classes are saved to <span id="empty-output"></span>.</p>
+    </section>
+
+    <section id="jobs" class="jobs"></section>
+</main>
+
+<footer class="logbar">
+    <button id="log-toggle" class="ghost" type="button" aria-expanded="false">
+        Log <span id="log-count" class="count" hidden>0</span>
+    </button>
+    <button id="log-folder" class="ghost" type="button">Open log folder</button>
+    <pre id="log" class="log" hidden></pre>
+</footer>
+
+<dialog id="settings">
+    <form method="dialog" class="settings-form">
+        <h2>Settings</h2>
+
+        <div class="field">
+            <label for="s-cookies">cookies.txt</label>
+            <div class="row">
+                <input id="s-cookies" readonly placeholder="none chosen yet"/>
+                <button id="pick-cookies" class="ghost" type="button">Choose…</button>
+            </div>
+            <p class="help">Holds your Skillshare sign-in. If downloads stop working, export it again and choose the new file.</p>
+        </div>
+
+        <div class="field">
+            <label for="s-output">Save classes in</label>
+            <div class="row">
+                <input id="s-output" readonly/>
+                <button id="pick-output" class="ghost" type="button">Choose…</button>
+            </div>
+            <p class="help">Each class gets its own folder. Classes already in the list stay where they are.</p>
+        </div>
+
+        <div class="field">
+            <label for="s-ffmpeg">ffmpeg.exe</label>
+            <div class="row">
+                <input id="s-ffmpeg" spellcheck="false" placeholder="looked for next to the app, then on PATH"/>
+                <button id="pick-ffmpeg" class="ghost" type="button">Choose…</button>
+                <button id="clear-ffmpeg" class="ghost" type="button" title="Look for ffmpeg next to the app and on PATH again">Auto</button>
+            </div>
+            <p class="help">Joins each lesson's sound and picture. <button id="ffmpeg-link" class="link" type="button">Where to get it</button></p>
+            <p id="s-ffmpeg-status" class="help status"></p>
+        </div>
+
+        <div class="field numbers">
+            <div>
+                <label for="s-videos">Videos at once</label>
+                <input id="s-videos" type="number" min="1" max="8" step="1"/>
+            </div>
+            <div>
+                <label for="s-segments">Pieces per video</label>
+                <input id="s-segments" type="number" min="1" max="16" step="1"/>
+            </div>
+            <p class="help">More is faster until the connection or Skillshare says otherwise. 2 and 4 is a safe choice.</p>
+        </div>
+
+        <label class="check">
+            <input id="s-tray" type="checkbox"/>
+            Keep running when the window is closed while classes are downloading
+        </label>
+
+        <p id="settings-error" class="inline-error" role="alert" hidden></p>
+        <div class="settings-foot">
+            <button id="quit" class="ghost danger" type="button">Quit the app</button>
+            <button class="primary" type="submit">Done</button>
+        </div>
+    </form>
+</dialog>
+
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>

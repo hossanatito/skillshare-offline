@@ -1,0 +1,17 @@
+{
+	"fixed": {
+		"file_version": "0.1.0",
+		"product_version": "0.1.0"
+	},
+	"info": {
+		"0409": {
+			"FileVersion": "0.1.0",
+			"ProductVersion": "0.1.0",
+			"CompanyName": "hossanatito",
+			"FileDescription": "Skillshare Offline Downloader",
+			"LegalCopyright": "MIT License",
+			"ProductName": "Skillshare Offline",
+			"Comments": "Windows desktop app for skillshare-dl"
+		}
+	}
+}

@@ -35,3 +35,39 @@ jobs:
 
       - name: Build all release targets
         run: make build-all
+
+  # The desktop app is Windows-only (see gui/). Its code is behind a build tag,
+  # so the job above never compiles it; this one does, and runs the tests that
+  # need Windows. The one that opens a window needs a desktop and is skipped.
+  gui:
+    name: Windows desktop app
+    runs-on: windows-latest
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+
+      - name: Install the Wails CLI
+        run: go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
+
+      - name: Test
+        run: go test ./...
+
+      - name: Build
+        run: make gui-build
+
+      - name: Upload the app
+        uses: actions/upload-artifact@v4
+        with:
+          name: skillshare-dl-gui-windows-amd64
+          path: dist/skillshare-dl-gui-windows-amd64.exe
+          if-no-files-found: error

@@ -22,7 +22,7 @@ import (
 	"github.com/sardanioss/httpcloak"
 	"golang.org/x/sync/errgroup"
 
-	"github.com/xenking/skillshare-offline/internal/fsutil"
+	"github.com/hossanatito/skillshare-offline/internal/fsutil"
 )
 
 // idleTimeout aborts a segment download when no data arrives for this long.
@@ -34,7 +34,16 @@ var ffmpegBinary = "ffmpeg"
 
 // CheckFFmpeg reports an error if ffmpeg can't be found in PATH.
 func CheckFFmpeg() error {
-	if _, err := exec.LookPath(ffmpegBinary); err != nil {
+	return CheckFFmpegAt(ffmpegBinary)
+}
+
+// CheckFFmpegAt reports an error if bin can't be run. An empty bin means
+// ffmpeg from PATH.
+func CheckFFmpegAt(bin string) error {
+	if bin == "" {
+		bin = ffmpegBinary
+	}
+	if _, err := exec.LookPath(bin); err != nil {
 		return fmt.Errorf("ffmpeg not found in PATH (it is needed to merge audio and video): install it from https://ffmpeg.org/download.html")
 	}
 	return nil
@@ -48,6 +57,8 @@ const DefaultSegmentConcurrency = 4
 type Downloader struct {
 	http        fetcher
 	concurrency int
+	ffmpeg      string
+	progress    func(VideoProgress)
 }
 
 // Options configures a Downloader. The zero value is ready to use.
@@ -59,12 +70,24 @@ type Options struct {
 	// HTTPClient, if set, is used instead of the default browser-like
 	// client. Tests use it to talk to a local server.
 	HTTPClient *http.Client
+
+	// FFmpegPath, if set, is the ffmpeg executable used to merge audio and
+	// video. The default is ffmpeg from PATH.
+	FFmpegPath string
+
+	// Progress, if set, is told how far each video is while it downloads.
+	// See VideoProgress.
+	Progress func(VideoProgress)
 }
 
 // NewDownloader creates a Cloudflare Stream downloader. Its HTTP client uses
 // a Firefox TLS fingerprint unless opts.HTTPClient is set.
 func NewDownloader(opts Options) *Downloader {
-	d := &Downloader{concurrency: opts.SegmentConcurrency}
+	d := &Downloader{
+		concurrency: opts.SegmentConcurrency,
+		ffmpeg:      opts.FFmpegPath,
+		progress:    opts.Progress,
+	}
 	if d.concurrency <= 0 {
 		d.concurrency = DefaultSegmentConcurrency
 	}
@@ -125,13 +148,19 @@ func (d *Downloader) DownloadVideo(ctx context.Context, manifestURL, outputPath 
 	}
 	defer os.RemoveAll(segmentDir)
 
+	// tr follows the downloads so Options.Progress can be told how far they are.
+	var tr *tracker
+	if d.progress != nil {
+		tr = &tracker{path: outputPath, tell: d.progress}
+	}
+
 	// Download audio if available. A failure here fails the video, so a
 	// file without sound is never saved as if it were complete.
 	var audioPath string
 	for _, alt := range variant.Alternatives {
 		if alt.Type == "AUDIO" && alt.URI != "" {
 			audioManifestURL := buildManifestURL(baseURL, videoUID, alt.URI)
-			audioSegments, err := d.downloadSegments(ctx, audioManifestURL, baseURL, segmentDir, true)
+			audioSegments, err := d.downloadSegments(ctx, audioManifestURL, baseURL, segmentDir, true, tr)
 			if err != nil {
 				return "", fmt.Errorf("failed to download audio: %w", err)
 			}
@@ -144,7 +173,7 @@ func (d *Downloader) DownloadVideo(ctx context.Context, manifestURL, outputPath 
 	}
 
 	// Download video segments
-	videoSegments, err := d.downloadSegments(ctx, qualityManifestURL, baseURL, segmentDir, false)
+	videoSegments, err := d.downloadSegments(ctx, qualityManifestURL, baseURL, segmentDir, false, tr)
 	if err != nil {
 		return "", fmt.Errorf("failed to download video segments: %w", err)
 	}
@@ -155,11 +184,13 @@ func (d *Downloader) DownloadVideo(ctx context.Context, manifestURL, outputPath 
 		return "", fmt.Errorf("failed to concatenate video: %w", err)
 	}
 
+	tr.merging()
+
 	// Write the final file under a temporary name and rename it when done,
 	// so an interrupted run never leaves a partial file at outputPath.
 	err = fsutil.WriteAtomic(outputPath, func(tmpPath string) error {
 		if audioPath != "" {
-			if err := mergeAudioVideo(ctx, videoPath, audioPath, tmpPath); err != nil {
+			if err := runFFmpeg(ctx, d.ffmpegCommand(), videoPath, audioPath, tmpPath); err != nil {
 				return fmt.Errorf("failed to merge audio/video: %w", err)
 			}
 			return nil
@@ -237,7 +268,7 @@ func (d *Downloader) fetchMasterPlaylist(ctx context.Context, urlStr string) (*m
 	return playlist.(*m3u8.MasterPlaylist), nil
 }
 
-func (d *Downloader) downloadSegments(ctx context.Context, manifestURL, baseURL, outputDir string, isAudio bool) ([]string, error) {
+func (d *Downloader) downloadSegments(ctx context.Context, manifestURL, baseURL, outputDir string, isAudio bool, tr *tracker) ([]string, error) {
 	body, err := d.readPlaylist(ctx, manifestURL, "media")
 	if err != nil {
 		return nil, err
@@ -255,16 +286,31 @@ func (d *Downloader) downloadSegments(ctx context.Context, manifestURL, baseURL,
 	mediaPlaylist := playlist.(*m3u8.MediaPlaylist)
 
 	typeStr := "video"
+	phase := PhaseVideo
 	if isAudio {
 		typeStr = "audio"
+		phase = PhaseAudio
 	}
+
+	// Count what there is to fetch: the segments that exist, and the init
+	// segment if the playlist has one.
+	total := 0
+	for _, seg := range mediaPlaylist.Segments {
+		if seg != nil {
+			total++
+		}
+	}
+	if mediaPlaylist.Map != nil {
+		total++
+	}
+	tr.start(phase, total)
 
 	var initPath string
 	// Handle init segment if present
 	if mediaPlaylist.Map != nil {
 		initURL := resolveSegmentURL(baseURL, mediaPlaylist.Map.URI)
 		initPath = filepath.Join(outputDir, fmt.Sprintf("%s_init.mp4", typeStr))
-		if err := d.downloadFile(ctx, initURL, initPath); err != nil {
+		if err := d.downloadFile(ctx, initURL, initPath, tr); err != nil {
 			return nil, fmt.Errorf("failed to download init segment: %w", err)
 		}
 	}
@@ -276,7 +322,7 @@ func (d *Downloader) downloadSegments(ctx context.Context, manifestURL, baseURL,
 		}
 		segURL := resolveSegmentURL(baseURL, seg.URI)
 		localPath := filepath.Join(outputDir, fmt.Sprintf("%s_seg_%05d.ts", typeStr, idx))
-		if err := d.downloadFile(ctx, segURL, localPath); err != nil {
+		if err := d.downloadFile(ctx, segURL, localPath, tr); err != nil {
 			return "", err
 		}
 		return localPath, nil
@@ -342,7 +388,7 @@ func downloadInOrder(ctx context.Context, n, concurrency int, fetch func(ctx con
 	return paths, nil
 }
 
-func (d *Downloader) downloadFile(parent context.Context, urlStr, path string) error {
+func (d *Downloader) downloadFile(parent context.Context, urlStr, path string, tr *tracker) error {
 	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
 
@@ -356,15 +402,18 @@ func (d *Downloader) downloadFile(parent context.Context, urlStr, path string) e
 		return fmt.Errorf("HTTP %d downloading %s", resp.StatusCode, urlStr)
 	}
 
+	tr.size(resp.ContentLength)
+
 	body := fsutil.NewIdleTimeoutReader(resp.Body, idleTimeout, cancel)
 	defer body.Stop()
 
-	if err := fsutil.CopyToFileAtomic(path, body); err != nil {
+	if err := fsutil.CopyToFileAtomic(path, tr.count(body)); err != nil {
 		if parent.Err() == nil && ctx.Err() != nil {
 			return fmt.Errorf("download stalled: no data for %s from %s", idleTimeout, urlStr)
 		}
 		return err
 	}
+	tr.finished()
 	return nil
 }
 
@@ -524,17 +573,22 @@ func concatenateSegments(segments []string, outputPath string) error {
 	return nil
 }
 
-func mergeAudioVideo(ctx context.Context, videoPath, audioPath, outputPath string) error {
-	cmd := exec.CommandContext(ctx, ffmpegBinary, "-y",
-		"-loglevel", "error",
-		"-i", videoPath,
-		"-i", audioPath,
-		"-c:v", "copy",
-		"-c:a", "copy",
-		outputPath,
-	)
+// ffmpegCommand returns the ffmpeg executable this downloader runs.
+func (d *Downloader) ffmpegCommand() string {
+	if d.ffmpeg != "" {
+		return d.ffmpeg
+	}
+	return ffmpegBinary
+}
 
-	output, err := cmd.CombinedOutput()
+func mergeAudioVideo(ctx context.Context, videoPath, audioPath, outputPath string) error {
+	return runFFmpeg(ctx, ffmpegBinary, videoPath, audioPath, outputPath)
+}
+
+// runFFmpeg merges videoPath and audioPath into outputPath with the given
+// ffmpeg executable, copying both streams without re-encoding them.
+func runFFmpeg(ctx context.Context, binary, videoPath, audioPath, outputPath string) error {
+	output, err := mergeCommand(ctx, binary, videoPath, audioPath, outputPath).CombinedOutput()
 	if err != nil {
 		if ctx.Err() != nil {
 			return ctx.Err()
@@ -543,6 +597,21 @@ func mergeAudioVideo(ctx context.Context, videoPath, audioPath, outputPath strin
 	}
 
 	return nil
+}
+
+// mergeCommand is the ffmpeg run that joins videoPath and audioPath into
+// outputPath. It gets no window of its own; see hideWindow.
+func mergeCommand(ctx context.Context, binary, videoPath, audioPath, outputPath string) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, binary, "-y",
+		"-loglevel", "error",
+		"-i", videoPath,
+		"-i", audioPath,
+		"-c:v", "copy",
+		"-c:a", "copy",
+		outputPath,
+	)
+	hideWindow(cmd)
+	return cmd
 }
 
 func copyFile(src, dst string) error {

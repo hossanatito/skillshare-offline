@@ -17,6 +17,7 @@ A modern, robust downloader for Skillshare courses that supports the new Cloudfl
 - **Anti-Detection**: Built-in browser fingerprinting to bypass bot detection.
 - **Clean Organization**: Videos named and numbered correctly (e.g., `01. Introduction.mp4`).
 - **Resumable**: Skips files that are already downloaded, retries unfinished ones, and renames videos whose lesson number changed instead of downloading them again.
+- **Windows desktop app**: `skillshare-dl-gui` puts a window in front of the same downloads: paste a class address, tick the lessons, watch the progress. See [Windows desktop app](#windows-desktop-app).
 
 ## Installation
 
@@ -25,24 +26,24 @@ A modern, robust downloader for Skillshare courses that supports the new Cloudfl
 If you have Go installed, you can install the tool directly:
 
 ```bash
-go install github.com/xenking/skillshare-offline@latest
+go install github.com/hossanatito/skillshare-offline@latest
 ```
 
 This installs the binary as `skillshare-offline` (in `$(go env GOPATH)/bin`). The examples below call it `skillshare-dl`; substitute whichever name you have.
 
 ### Pre-built Binaries
 
-Check the [Releases](https://github.com/xenking/skillshare-offline/releases) page for your operating system.
+Check the [Releases](https://github.com/hossanatito/skillshare-offline/releases) page for your operating system.
 
 ### Build from Source
 
 **Requirements**:
 
-- [Go](https://go.dev/dl/) 1.25+
+- [Go](https://go.dev/dl/) 1.26+
 - [ffmpeg](https://ffmpeg.org/download.html) (must be in your PATH)
 
 ```bash
-git clone https://github.com/xenking/skillshare-offline.git
+git clone https://github.com/hossanatito/skillshare-offline.git
 cd skillshare-offline
 go build -o skillshare-dl .
 ```
@@ -54,11 +55,12 @@ Or with `make`:
 | `make build`     | Builds `./skillshare-dl` for this machine                                           |
 | `make check`     | Checks formatting, runs `go vet` and the tests (the video tests also need ffmpeg)   |
 | `make build-all` | Builds release binaries into `dist/`, e.g. `dist/skillshare-dl-windows-amd64.exe` |
+| `make gui-build` | Builds the Windows desktop app into `dist/` (Windows only; see below)             |
 
 ### GitHub Actions
 
-- **CI** (`.github/workflows/ci.yml`) checks formatting and runs `go vet`, the tests and a build of every platform on each push and pull request.
-- **Release** (`.github/workflows/release.yml`) runs the same checks, then builds binaries for Windows, Linux and macOS and publishes them whenever a tag like `v1.0.0` is pushed. Each binary reports that tag with `skillshare-dl version`.
+- **CI** (`.github/workflows/ci.yml`) checks formatting and runs `go vet`, the tests and a build of every platform on each push and pull request. A second job does the same for the Windows desktop app on a Windows machine.
+- **Release** (`.github/workflows/release.yml`) runs the same checks, then builds binaries for Windows, Linux and macOS and publishes them whenever a tag like `v1.0.0` is pushed. Each binary reports that tag with `skillshare-dl version`. The Windows desktop app is published alongside them, as `skillshare-dl-gui-windows-amd64.zip`.
 
 ## Usage
 
@@ -115,6 +117,28 @@ downloads/
         ├── Project_Instructions.html
         └── attachment.zip
 ```
+
+## Windows desktop app
+
+`skillshare-dl-gui.exe` is the same downloader behind a window, for anyone who would rather not use a terminal. It does what the command-line tool does, one class at a time, and nothing more is installed: unzip it wherever you like and double-click it.
+
+1. **Choose your `cookies.txt`.** Export it from the browser you are signed in to Skillshare with (as in [Usage](#usage)), then pick it in the app. The app remembers where it is and reads it again every time it downloads, so a freshly exported file is used without restarting.
+2. **Paste the address of a class** and press **Add class**.
+3. **Tick the lessons** you want. Lessons already in the folder are left out. Pick a quality if you like, then press **Download**.
+
+Classes go to `Videos\Skillshare` in your home folder unless you choose another one in the settings. Each class gets its own folder, laid out as above.
+
+**ffmpeg** is needed to save videos, and it isn't part of the zip. Download it from [ffmpeg.org](https://ffmpeg.org/download.html), unpack it, and either put `ffmpeg.exe` next to `skillshare-dl-gui.exe` or choose it in the settings. Until then the app says so at the top of its window and saves only the resources of a class.
+
+**Closing the window** while classes are downloading hides it; the app carries on in the notification area next to the clock, where a click opens the window again and its menu stops everything or quits. Starting the app a second time opens the window of the one that is running. With nothing downloading, closing the window quits. Both can be changed in the settings.
+
+Other things worth knowing:
+
+- Windows may show **SmartScreen** the first time, because the program isn't signed: choose **More info → Run anyway**.
+- The app tells you when a **newer version** is out and opens its release page. It only asks GitHub, once per start.
+- Settings are in `%APPDATA%\skillshare-offline\settings.json` and the log in `%LOCALAPPDATA%\skillshare-offline\logs\gui.log`. The settings window has a button that opens the log folder.
+- **The list of classes is kept** in `%APPDATA%\skillshare-offline\history.json`, so it is back at the next start, each class folded as you left it: a class' title folds its lessons away. **Clear history** at the top of the window takes every class off the list; the folders stay as they are.
+- To build it yourself you need Windows, Go, Node and the Wails CLI: `go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0`, then `make gui-build`. `make gui-dev` runs it with the page reloading as you edit it. The code is in [gui/](gui/README.md).
 
 ## Troubleshooting
 
