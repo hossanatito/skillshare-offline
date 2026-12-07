@@ -10,6 +10,9 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@fontsource-variable/geist": "^5.3.1",
+    "@fontsource-variable/geist-mono": "^5.3.1",
+    "@phosphor-icons/core": "^2.1.1",
     "@wailsio/runtime": "3.1.0"
   },
   "devDependencies": {

@@ -5,6 +5,7 @@
 
 import {Events} from "@wailsio/runtime";
 import {Service} from "../bindings/github.com/hossanatito/skillshare-offline/gui";
+import {drawIcons, icon} from "./icons.js";
 
 const FFMPEG_SITE = "https://ffmpeg.org/download.html";
 
@@ -124,7 +125,7 @@ function renderBanners() {
 }
 
 function banner(message, actions = "", kind = "") {
-    return `<div class="banner ${kind}"><p>${message}</p>${actions ? `<div class="actions">${actions}</div>` : ""}</div>`;
+    return `<div class="banner ${kind}">${icon(kind === "warn" ? "warning-circle" : "info")}<p>${message}</p>${actions ? `<div class="actions">${actions}</div>` : ""}</div>`;
 }
 
 function jobOf(id) {
@@ -173,7 +174,19 @@ function renderJobs() {
     }
     $("empty").hidden = jobs.length > 0;
     $("clear-history").disabled = jobs.length === 0;
+    renderStats(jobs);
     $("empty-output").textContent = state.settings.outputDir;
+}
+
+// renderStats sums the list up above it, and next to "Classes" on the left.
+function renderStats(jobs) {
+    $("stats").hidden = jobs.length === 0;
+    $("nav-count").hidden = jobs.length === 0;
+    $("nav-count").textContent = String(jobs.length);
+    $("stat-classes").textContent = String(jobs.length);
+    $("stat-active").textContent = String(jobs.filter((j) => j.state === "running" || j.state === "queued").length);
+    $("stat-done").textContent = String(jobs.filter((j) => j.state === "done").length);
+    $("stat-lessons").textContent = String(jobs.reduce((n, j) => n + (j.lessonsDone || 0), 0));
 }
 
 function renderJob(job) {
@@ -196,8 +209,10 @@ function cardHTML(job, draft) {
     const fold = lessons.length
         ? ` data-do="fold" data-k="fold" tabindex="0" role="button" aria-expanded="${job.collapsed ? "false" : "true"}" title="${job.collapsed ? "Show" : "Hide"} the lessons"`
         : "";
-    let h = `<header class="card-head"><div><h2${fold}>${esc(job.title || job.url)}<span class="pill ${job.state}">${PILL[job.state]}</span></h2>` +
-        (job.title ? `<p class="meta" title="${esc(job.dir)}">by ${esc(job.teacher)} · ${plural(lessons.filter((l) => l.hasVideo).length, "lesson")} · ${esc(job.duration)}</p>` : "") +
+    const initial = (job.title || "").trim().charAt(0).toUpperCase();
+    const tile = `<span class="tile ${job.state}" aria-hidden="true">${initial ? esc(initial) : icon("link-simple")}</span>`;
+    let h = `<header class="card-head">${tile}<div class="card-title"><h2${fold}>${esc(job.title || job.url)}<span class="pill ${job.state}">${PILL[job.state]}</span></h2>` +
+        (job.title ? `<p class="meta" title="${esc(job.dir)}"><span>${esc(job.teacher)}</span><span>${plural(lessons.filter((l) => l.hasVideo).length, "lesson")}</span><span>${esc(job.duration)}</span></p>` : "") +
         `</div><div class="card-actions">${actionsHTML(job, draft, pickable)}</div></header>`;
     if (job.error) h += `<p class="job-error">${esc(job.error)}</p>`;
     if (job.state === "loading") h += `<p class="status"><span class="spinner"></span>Reading the class…</p>`;
@@ -215,7 +230,7 @@ const PILL = { loading: "Reading", ready: "Ready", queued: "Queued", running: "D
 function actionsHTML(job, draft, pickable) {
     const b = [];
     if (job.state === "queued" || job.state === "running") {
-        b.push(`<button data-do="cancel"${job.cancelling ? " disabled" : ""}>${job.cancelling ? "Stopping…" : "Cancel"}</button>`);
+        b.push(`<button data-do="cancel"${job.cancelling ? " disabled" : ""}>${icon("stop")}${job.cancelling ? "Stopping…" : "Cancel"}</button>`);
     }
     if (pickable) {
         let label, disabled;
@@ -231,12 +246,12 @@ function actionsHTML(job, draft, pickable) {
                     : `Download ${plural(n, "lesson")}`;
             disabled = n === 0;
         }
-        b.push(`<button class="primary" data-do="download"${disabled ? " disabled" : ""}>${label}</button>`);
+        b.push(`<button class="primary" data-do="download"${disabled ? " disabled" : ""}>${icon("download-simple")}${label}</button>`);
     }
-    if (!job.title && job.state === "failed") b.push(`<button class="primary" data-do="retry">Try again</button>`);
+    if (!job.title && job.state === "failed") b.push(`<button class="primary" data-do="retry">${icon("arrow-clockwise")}Try again</button>`);
     // The folder exists once a download has started in it.
-    if (job.lessons.length && ["running", "done", "cancelled", "failed"].includes(job.state)) b.push(`<button data-do="folder">Open folder</button>`);
-    if (job.state !== "queued" && job.state !== "running") b.push(`<button class="ghost" data-do="remove">Remove</button>`);
+    if (job.lessons.length && ["running", "done", "cancelled", "failed"].includes(job.state)) b.push(`<button data-do="folder">${icon("folder-open")}Open folder</button>`);
+    if (job.state !== "queued" && job.state !== "running") b.push(`<button class="ghost" data-do="remove" title="Take this class off the list. Its files stay.">${icon("trash")}Remove</button>`);
     return b.join("");
 }
 
@@ -306,7 +321,7 @@ function resourcesHTML(job) {
         const how = r.state === "done" ? "saved" : r.state === "failed" ? esc(r.error || "failed") : "downloading…";
         return `<li class="${r.state === "done" ? "ok" : r.state === "failed" ? "bad" : ""}">${esc(r.name)}${r.size ? " · " + esc(r.size) : ""} · ${how}</li>`;
     };
-    return `<div class="resources">Resources<ul>${job.resources.map(line).join("")}</ul></div>`;
+    return `<div class="resources"><span class="resources-head">${icon("paperclip")}Resources</span><ul>${job.resources.map(line).join("")}</ul></div>`;
 }
 
 // ---------- what is ticked ----------
@@ -591,10 +606,20 @@ function wireJobs() {
     });
 }
 
+function wireNav() {
+    // "Classes" is the page itself: it takes the list back to the top.
+    document.querySelector(".nav-item.active").addEventListener("click", (event) => {
+        event.preventDefault();
+        document.querySelector(".scroller").scrollTo({ top: 0, behavior: "smooth" });
+    });
+}
+
 function wireLog() {
     $("log-toggle").addEventListener("click", () => {
         logOpen = !logOpen;
         $("log").hidden = !logOpen;
+        $("log-panel").hidden = !logOpen;
+        $("log-toggle").classList.toggle("open", logOpen);
         $("log-toggle").setAttribute("aria-expanded", String(logOpen));
         $("log").textContent = logText();
         $("log").scrollTop = $("log").scrollHeight;
@@ -628,10 +653,12 @@ Events.On("state", guarded(showState));
 Events.On("progress", guarded(showProgress));
 Events.On("log", guarded(addLog));
 
+drawIcons();
 wireAdd();
 wireBanners();
 wireJobs();
 wireLog();
+wireNav();
 wireSettings();
 
 try {

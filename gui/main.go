@@ -63,8 +63,8 @@ func main() {
 
 	window := app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title:     "Skillshare Offline",
-		Width:     1040,
-		Height:    720,
+		Width:     1180,
+		Height:    780,
 		MinWidth:  860,
 		MinHeight: 560,
 		URL:       "/",

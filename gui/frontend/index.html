@@ -3,54 +3,100 @@
 <head>
     <meta charset="UTF-8"/>
     <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-    <meta name="color-scheme" content="light dark"/>
-    <link rel="stylesheet" href="/style.css"/>
+    <meta name="color-scheme" content="dark light"/>
+    <link rel="icon" href="/logo.svg" type="image/svg+xml"/>
+    <link rel="stylesheet" href="/src/style.css"/>
     <title>Skillshare Offline</title>
 </head>
 <body>
-<header class="top">
-    <h1>Skillshare Offline</h1>
-    <span id="version" class="muted"></span>
-    <button id="clear-history" class="ghost" type="button" disabled
-            title="Takes every class off the list. The files that were downloaded stay.">Clear history</button>
-    <button id="settings-open" class="ghost" type="button">Settings</button>
-</header>
+<div class="shell">
+    <aside class="rail">
+        <div class="brand">
+            <img src="/logo.svg" alt="" width="34" height="34"/>
+            <div class="brand-name"><strong>Skillshare</strong><span>Offline</span></div>
+        </div>
 
-<main class="content">
-    <form id="add-form" class="add" autocomplete="off">
-        <input id="url" type="text" spellcheck="false" aria-label="Address of a Skillshare class"
-               placeholder="Paste the address of a class page, like https://www.skillshare.com/en/classes/…"/>
-        <button id="add-button" class="primary" type="submit">Add class</button>
-    </form>
-    <p id="add-error" class="inline-error" role="alert" hidden></p>
+        <nav class="nav" aria-label="Sections">
+            <a class="nav-item active" href="#" aria-current="page" title="Classes">
+                <i data-icon="stack"></i><span class="nav-label">Classes</span>
+                <span id="nav-count" class="nav-count" hidden></span>
+            </a>
+            <button id="settings-open" class="nav-item" type="button" title="Settings">
+                <i data-icon="gear-six"></i><span class="nav-label">Settings</span>
+            </button>
+            <button id="log-toggle" class="nav-item" type="button" aria-expanded="false" title="Activity log">
+                <i data-icon="terminal-window"></i><span class="nav-label">Activity log</span>
+                <span id="log-count" class="nav-count" hidden>0</span>
+            </button>
+        </nav>
 
-    <div id="banners"></div>
+        <div class="rail-foot">
+            <span id="version"></span>
+        </div>
+    </aside>
 
-    <section id="empty" class="empty" hidden>
-        <h2>Save a class to watch it offline</h2>
-        <ol>
-            <li><strong>Sign in once.</strong> Export your Skillshare sign-in as a <code>cookies.txt</code> file and choose it here.
-                <button id="empty-cookies" class="link" type="button">Choose cookies.txt</button></li>
-            <li><strong>Paste the address of a class</strong> in the box above.</li>
-            <li><strong>Tick the lessons</strong> you want and press Download.</li>
-        </ol>
-        <p class="muted">Classes are saved to <span id="empty-output"></span>.</p>
-    </section>
+    <div class="main">
+        <div class="scroller">
+            <header class="top">
+                <div>
+                    <h1>Your classes</h1>
+                    <p class="sub">Save Skillshare classes to your computer and watch them without a connection.</p>
+                </div>
+                <button id="clear-history" class="ghost" type="button" disabled
+                        title="Takes every class off the list. The files that were downloaded stay.">
+                    <i data-icon="broom"></i>Clear history</button>
+            </header>
 
-    <section id="jobs" class="jobs"></section>
-</main>
+            <form id="add-form" class="add" autocomplete="off">
+                <label class="add-field">
+                    <i data-icon="link-simple"></i>
+                    <input id="url" type="text" spellcheck="false" aria-label="Address of a Skillshare class"
+                           placeholder="Paste a class address, like skillshare.com/en/classes/…"/>
+                </label>
+                <button id="add-button" class="primary" type="submit">Add class</button>
+            </form>
+            <p id="add-error" class="inline-error" role="alert" hidden></p>
 
-<footer class="logbar">
-    <button id="log-toggle" class="ghost" type="button" aria-expanded="false">
-        Log <span id="log-count" class="count" hidden>0</span>
-    </button>
-    <button id="log-folder" class="ghost" type="button">Open log folder</button>
-    <pre id="log" class="log" hidden></pre>
-</footer>
+            <section id="stats" class="stats" aria-label="Overview" hidden>
+                <div class="stat"><i data-icon="stack"></i><strong id="stat-classes">0</strong><span>Classes</span></div>
+                <div class="stat"><i data-icon="arrow-circle-down"></i><strong id="stat-active">0</strong><span>Downloading</span></div>
+                <div class="stat"><i data-icon="check-circle"></i><strong id="stat-done">0</strong><span>Finished</span></div>
+                <div class="stat"><i data-icon="film-strip"></i><strong id="stat-lessons">0</strong><span>Lessons saved</span></div>
+            </section>
+
+            <div id="banners"></div>
+
+            <section id="empty" class="empty" hidden>
+                <div class="empty-mark"><img src="/logo.svg" alt="" width="44" height="44"/></div>
+                <h2>Save a class to watch it offline</h2>
+                <ol>
+                    <li><span class="step">1</span><div><strong>Sign in once.</strong> Export your Skillshare sign-in as a <code>cookies.txt</code> file and choose it here.
+                        <button id="empty-cookies" class="link" type="button">Choose cookies.txt</button></div></li>
+                    <li><span class="step">2</span><div><strong>Paste the address of a class</strong> in the box above.</div></li>
+                    <li><span class="step">3</span><div><strong>Tick the lessons</strong> you want and press Download.</div></li>
+                </ol>
+                <p class="muted">Classes are saved to <span id="empty-output" class="path"></span></p>
+            </section>
+
+            <section id="jobs" class="jobs"></section>
+        </div>
+
+        <section id="log-panel" class="logpanel" hidden>
+            <header>
+                <h2>Activity log</h2>
+                <button id="log-folder" class="ghost small" type="button"><i data-icon="folder-open"></i>Open log folder</button>
+            </header>
+            <pre id="log" class="log" hidden></pre>
+        </section>
+    </div>
+</div>
 
 <dialog id="settings">
     <form method="dialog" class="settings-form">
-        <h2>Settings</h2>
+        <header class="settings-head">
+            <h2>Settings</h2>
+            <p class="muted">Changes are saved as you make them.</p>
+        </header>
 
         <div class="field">
             <label for="s-cookies">cookies.txt</label>
