@@ -1,0 +1,194 @@
+# Skillshare Offline: feature roadmap
+
+The plan for the Windows desktop app (`gui/`) and the download code it shares with the command-line tool (`internal/`). Features are grouped into phases. Features in the same phase touch the same parts of the code, so they are built and tested together.
+
+## How to use this plan
+
+- Tick a feature's box (`- [x]`) in the same change that ships it. Tick the phase's own box once every feature in it is done.
+- Each feature lists where the work goes and what "done" means. Change the plan when the code teaches us something; don't leave it out of date.
+- Every phase ends with the same checks: `go test ./...`, the desktop UI test on Windows (`SKILLSHARE_UI_TEST=1 go test ./gui/`), and new screenshots in `docs/screenshots/`.
+- Where the plan says **Research first**, the Skillshare site has to be checked before any code is written: nothing in the current code shows how that data is served.
+
+## Overview
+
+| Phase | Theme | Features | Status |
+| ----- | ----- | -------- | ------ |
+| 1 | Quick wins | Notifications, retry failed lessons, theme setting, keyboard shortcuts, start with Windows | Not started |
+| 2 | Watch offline | Library and player, subtitles, playlist export | Not started |
+| 3 | Control downloads | Pause and resume, speed limit, scheduled downloads | Not started |
+| 4 | Get classes in faster | Add many at once, whole teacher or saved list, check for new lessons, easier sign-in | Not started |
+| 5 | Organise the list | Search, filter and sort, class thumbnails, storage view | Not started |
+
+The order is by value and by what builds on what. Phase 1 is small and makes daily use nicer. Phase 2 is the biggest change: the app becomes a place to watch classes, not just save them. Phases 3 to 5 make the list easier to manage once it grows.
+
+---
+
+## - [ ] Phase 1: Quick wins
+
+Small features, mostly in `gui/`, that need no change to how downloads work.
+
+### - [ ] 1.1 Notifications
+
+A Windows notification when a class finishes, fails or is stopped. Clicking it opens the window on that class.
+
+- **Where:** `gui/events.go` already sees every change of state. Send a notification on the move from `running` to `done` / `failed` / `cancelled`, through Wails' notification service.
+- **Setting:** "Notify me when a class finishes" (on by default), on the Settings page under Window.
+- **Done when:** a finished class notifies once (not once per lesson), and no notification shows while the window has focus.
+
+### - [ ] 1.2 Retry only the failed lessons
+
+A "Retry failed" button on a class that ended with failed lessons. It ticks exactly those lessons and starts them.
+
+- **Where:** `gui/frontend/src/main.js` (button and ticks), reusing `Service.Configure` and `Service.Start`. No Go change expected.
+- **Done when:** a class with 1 failed lesson out of 4 shows "Retry 1 failed lesson" and downloads only that one.
+
+### - [ ] 1.3 Theme setting
+
+Light, dark, or follow Windows (the default), on the Settings page.
+
+- **Where:** a `theme` field in `internal/settings`. The page sets `data-theme` on `<html>`, and `style.css` moves its light colours from the `prefers-color-scheme` media query into `[data-theme="light"]`, with the media query kept for "system".
+- **Done when:** the choice applies at once, without a flash of the wrong theme on start, and is kept between starts.
+
+### - [ ] 1.4 Keyboard shortcuts
+
+| Keys | Does |
+| ---- | ---- |
+| `Ctrl+V` (focus not in a field) | Puts the clipboard in the address box and adds the class |
+| `Ctrl+L` | Puts the cursor in the address box |
+| `Ctrl+,` | Opens Settings |
+| `Ctrl+1` | Goes back to Classes |
+| `Esc` | Leaves Settings, or closes the log |
+
+- **Where:** `gui/frontend/src/main.js`. Each shortcut appears in its button's tooltip.
+- **Done when:** none of them fire while typing in a field, except `Esc`.
+
+### - [ ] 1.5 Start with Windows
+
+"Start Skillshare Offline when I sign in to Windows", with the window hidden in the tray.
+
+- **Where:** a `startWithWindows` setting. Turning it on writes the app's path, with a `--minimized` flag, to `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`; turning it off removes the entry. `gui/main.go` starts hidden when given `--minimized`.
+- **Done when:** the registry entry follows the setting, and moving the app's exe updates the entry at the next start.
+
+---
+
+## - [ ] Phase 2: Watch offline
+
+The app becomes a place to watch saved classes. These three features share the work of reading a class folder back from disk.
+
+### - [ ] 2.1 Library and player
+
+A **Library** page in the sidebar showing every class saved in the output folder, including ones downloaded with the command-line tool. Opening a class shows its lessons and plays them in the app.
+
+- **Library:** scan `OutputDir` for class folders and their `NN. Title.mp4` files (the naming in `internal/app` is already reliable). A small `class.json` written next to the videos at download time keeps the title, teacher and lesson order, so the Library doesn't have to guess from file names. Older folders without it fall back to file names.
+- **Player:** an HTML `<video>` element. The videos are served to the page by a new handler in `gui/main.go` that only serves files inside `OutputDir`, by class and lesson, never by a raw path from the page (the page knows no paths today, and that rule stays).
+- **Progress:** where each lesson was left and which are watched, kept in `watch.json` next to `history.json`. "Continue" opens the last lesson at the last second.
+- **Player controls:** play/pause, seek, speed (0.75× to 2×), full screen, next lesson, and keyboard (Space, ←/→, F).
+- **Done when:** a class saved by the CLI shows up in the Library, plays, and remembers where it was left after a restart.
+
+### - [ ] 2.2 Subtitles
+
+Save each lesson's captions as `NN. Title.vtt` next to its video, and show them in the player with an on/off button.
+
+- **Research first:** the class data the code reads (`internal/skillshare/models.go`) has no captions. Find where Skillshare's player loads them (the Cloudflare Stream manifest may list subtitle tracks, or the site may have its own captions request).
+- **Where:** `internal/cloudflare` or `internal/skillshare` for fetching, `internal/app` for saving next to the video, and a "Get subtitles" tick next to "Get the class resources" in each class card.
+- **Done when:** a class with captions saves a `.vtt` per lesson, the player shows them, and a class without captions downloads as before.
+
+### - [ ] 2.3 Playlist export
+
+Write `playlist.m3u8` in each class folder, listing its lessons in order with their titles, so the class opens as one playlist in VLC, Windows Media Player or Plex.
+
+- **Where:** `internal/app`, at the end of a download, from the same data as `class.json`. The CLI gets it too.
+- **Done when:** opening the file in VLC plays the lessons in order with their titles.
+
+---
+
+## - [ ] Phase 3: Control downloads
+
+Three features that all change how `internal/queue` and the downloader run, so they are built and tested together.
+
+### - [ ] 3.1 Pause and resume
+
+Pause one class, or all of them, and pick up later where it stopped, without starting lessons again.
+
+- **Where:** a `paused` state in `internal/queue`. Pausing cancels the class's context but keeps its finished pieces; resuming starts it again, and the resume logic that already exists skips what is done. Pause/Resume buttons on the card, and "Pause all" in the tray menu.
+- **Done when:** pausing halfway through a lesson and resuming downloads only what was missing, and the paused state is kept across a restart.
+
+### - [ ] 3.2 Download speed limit
+
+An optional cap on download speed (for example 2 MB/s), shared by every download at once.
+
+- **Where:** one shared rate limiter (`golang.org/x/time/rate`) wrapped around the readers in `internal/cloudflare`, with a `speedLimit` setting (0 means no limit) under Speed in Settings, and a `--limit-rate` flag for the CLI.
+- **Done when:** with a 1 MB/s cap, the total speed shown stays at about 1 MB/s whatever the number of parallel videos.
+
+### - [ ] 3.3 Scheduled downloads
+
+"Only download between 01:00 and 07:00": classes started outside that window wait as queued and start on their own when it opens.
+
+- **Where:** a schedule setting (on/off, start time, end time) and a check in the queue's pump. An override button on a waiting class: "Start now anyway".
+- **Done when:** a class added at 22:00 waits, starts at 01:00, and pauses (using 3.1) at 07:00 if it isn't finished.
+
+---
+
+## - [ ] Phase 4: Get classes in faster
+
+Features that add classes or refresh them from the site. They share the address handling in `queue.Add` and the class data request in `internal/skillshare`.
+
+### - [ ] 4.1 Add many classes at once
+
+Paste several addresses at once (one per line, or separated by spaces) and each becomes a class in the list.
+
+- **Where:** `main.js` splits the input, and the Go side adds each address and reports which failed and why. Duplicates of a class already in the list are skipped with a note.
+- **Optional:** "Watch the clipboard": when a Skillshare class address is copied anywhere, the app offers to add it. Off by default.
+- **Done when:** pasting 5 addresses, one of them wrong, adds 4 classes and names the one that failed.
+
+### - [ ] 4.2 Whole teacher or saved list
+
+Paste a teacher's profile address or your "Saved classes" page, and pick which of its classes to add.
+
+- **Research first:** find the requests the site makes for a teacher's classes and for the signed-in user's saved list. Neither is used anywhere in the code today.
+- **Where:** new requests in `internal/skillshare`, and a picker in the page listing the classes found, with ticks.
+- **Done when:** a teacher's address lists their classes, and the ticked ones are added like single classes.
+
+### - [ ] 4.3 Check for new lessons
+
+Classes sometimes gain lessons after they were saved. A "Check for new lessons" action, on each class and for the whole list, reads the class again and offers anything new.
+
+- **Where:** `queue` re-reads a finished class (`ensureLoaded` already knows how) and compares lessons. Cards show "2 new lessons".
+- **Done when:** a saved class with a lesson added on the site shows that lesson as new and downloads only it.
+
+### - [ ] 4.4 Easier sign-in
+
+Make `cookies.txt` less of a hurdle.
+
+- **Test sign-in:** a button that makes one request with the cookies and says whether Skillshare accepts them.
+- **Expiry warning:** read the cookies' expiry dates and warn a few days before the sign-in runs out.
+- **Help:** a short guide in the page with the steps for Chrome, Edge and Firefox.
+- **Where:** `internal/skillshare/cookiesafety.go` already reads the file, and the result shows on the Settings page and in the banner.
+- **Done when:** an expired file is named as expired before a download fails because of it.
+
+---
+
+## - [ ] Phase 5: Organise the list
+
+Make a long list easy to find things in. All three features work on the class cards and what they show.
+
+### - [ ] 5.1 Search, filter and sort
+
+A search box (title or teacher), filter chips (All, Downloading, Finished, Failed) and sort (newest, title, teacher).
+
+- **Where:** `main.js` only; the list is already in the page. The chosen filter and sort are kept between starts.
+- **Done when:** with 50 classes, typing three letters narrows the list without lag.
+
+### - [ ] 5.2 Class thumbnails
+
+Show the class cover image instead of the letter square, in the list and in the Library.
+
+- **Where:** the class data already carries `image_thumbnail` and `image_huge` (`internal/skillshare/models.go`). Save the image as `cover.jpg` in the class folder when the class is added, and serve it like the videos (2.1), so it shows offline too. The letter square stays as the fallback.
+- **Done when:** covers show offline after a restart, and a class without one shows its letter.
+
+### - [ ] 5.3 Storage view
+
+How much disk each class uses, the total, and the free space left on the drive, with "Delete files" next to "Remove from list".
+
+- **Where:** a Go method that sums each class folder's size. Deleting asks first, names the folder, and only removes files inside `OutputDir`.
+- **Done when:** sizes match Explorer's, and deleting a class frees its space and removes it from the list and the Library.
