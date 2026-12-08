@@ -755,7 +755,11 @@ const addressCount = (text) => Math.max(
     (text.match(/https?:\/\//gi) ?? []).length,
     (text.match(/skillshare\.com\//gi) ?? []).length);
 
-// addText adds the class, or the classes, whose addresses are in text.
+// teacherAddress is a teacher's profile: skillshare.com/en/user/<name>.
+const teacherAddress = /skillshare\.com\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?user\/[A-Za-z0-9_.-]+/i;
+
+// addText adds the class, or the classes, whose addresses are in text. A
+// teacher's profile lists its classes to pick from instead.
 async function addText(raw) {
     const url = raw.trim();
     if (!url || adding) return;
@@ -767,6 +771,8 @@ async function addText(raw) {
     try {
         if (many) {
             showNote(summarizeAdds(await Service.AddMany(url)));
+        } else if (teacherAddress.test(url)) {
+            showTeacher(await Service.FindTeacher(url));
         } else {
             await Service.Add(url);
         }
@@ -778,6 +784,102 @@ async function addText(raw) {
         $("add-button").disabled = false;
         $("add-button").textContent = "Add class";
     }
+}
+
+// ---------- a teacher's classes ----------
+// teacher is the profile being picked from, and picked the addresses of the
+// classes ticked in it.
+let teacher = null;
+const picked = new Set();
+
+function showTeacher(view) {
+    if (!view.classes.length) {
+        closeTeacher();
+        showNote(`${view.name || "This teacher"} has no classes on their profile.`);
+        return;
+    }
+    teacher = view;
+    picked.clear();
+    for (const c of view.classes) if (!c.inList) picked.add(c.url);
+    const inList = view.classes.filter((c) => c.inList).length;
+    $("teacher-name").textContent = `Classes by ${view.name || view.username}`;
+    $("teacher-sum").innerHTML = `<span>${plural(view.classes.length, "class", "classes")} on the profile</span>` +
+        (inList ? `<span>${inList} in your list already</span>` : "");
+    let section = null;
+    let h = "";
+    for (const c of view.classes) {
+        if (c.section !== section) {
+            section = c.section;
+            if (section) h += `<h3>${esc(section)}</h3>`;
+        }
+        const notes = [c.students && `${c.students} students`, c.inList && "In your list already"].filter(Boolean);
+        h += `<label class="lesson pick${c.inList ? " off" : ""}">` +
+            `<input type="checkbox" class="tick" data-url="${esc(c.url)}"${picked.has(c.url) ? " checked" : ""}${c.inList ? " disabled" : ""}/>` +
+            `<span class="lesson-main"><span class="lesson-title">${esc(c.title)}</span>` +
+            (notes.length ? `<span class="lesson-note">${esc(notes.join(" · "))}</span>` : "") +
+            `</span><span class="lesson-dur">${esc(c.duration)}</span></label>`;
+    }
+    $("teacher-classes").innerHTML = h;
+    $("teacher").hidden = false;
+    countPicked();
+    $("teacher").scrollIntoView({block: "nearest"});
+}
+
+function countPicked() {
+    const n = picked.size;
+    $("teacher-add").disabled = n === 0 || adding;
+    $("teacher-add").textContent = n ? `Add ${plural(n, "class", "classes")}` : "Tick the classes to add";
+    for (const box of $("teacher-classes").querySelectorAll(".tick")) {
+        box.closest(".lesson").classList.toggle("off", !box.checked);
+    }
+}
+
+function closeTeacher() {
+    teacher = null;
+    picked.clear();
+    $("teacher").hidden = true;
+    $("teacher-classes").innerHTML = "";
+}
+
+// addPicked adds the ticked classes, as if their addresses were pasted.
+async function addPicked() {
+    if (!teacher || !picked.size || adding) return;
+    const urls = [...picked];
+    closeTeacher();
+    adding = true;
+    $("add-button").disabled = true;
+    $("add-button").textContent = "Reading…";
+    try {
+        showNote(summarizeAdds(await Service.AddMany(urls.join("\n"))));
+    } catch (err) {
+        showError(text(err));
+    } finally {
+        adding = false;
+        $("add-button").disabled = false;
+        $("add-button").textContent = "Add class";
+    }
+}
+
+function wireTeacher() {
+    $("teacher-classes").addEventListener("change", (event) => {
+        const box = event.target;
+        if (!box.matches?.(".tick")) return;
+        if (box.checked) picked.add(box.dataset.url);
+        else picked.delete(box.dataset.url);
+        countPicked();
+    });
+    const tickAll = (on) => () => {
+        for (const box of $("teacher-classes").querySelectorAll(".tick:not(:disabled)")) {
+            box.checked = on;
+            if (on) picked.add(box.dataset.url);
+            else picked.delete(box.dataset.url);
+        }
+        countPicked();
+    };
+    $("teacher-all").addEventListener("click", tickAll(true));
+    $("teacher-none").addEventListener("click", tickAll(false));
+    $("teacher-cancel").addEventListener("click", closeTeacher);
+    $("teacher-add").addEventListener("click", addPicked);
 }
 
 // summarizeAdds says in a line or two what became of a pasted list.
@@ -1104,6 +1206,7 @@ function wireKeys() {
         if (event.key === "Escape") {
             if (document.fullscreenElement) return; // the browser leaves full screen
             if (logOpen) $("log-toggle").click();
+            else if (teacher && currentView() === "classes") closeTeacher();
             else if (currentView() === "player") showView("library");
             else if (currentView() !== "classes") showView("classes");
             else return;
@@ -1152,6 +1255,7 @@ Events.On("reveal", guarded(reveal));
 
 drawIcons();
 wireAdd();
+wireTeacher();
 wireListTools();
 wireStorage();
 wireBanners();

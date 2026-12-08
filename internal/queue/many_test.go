@@ -37,7 +37,7 @@ func TestAddManyAddsWhatItCanAndSaysWhatItCouldNot(t *testing.T) {
 	other := "https://www.skillshare.com/en/classes/film-photography/45"
 	h.classes[other] = class(45, "Film Photography", 1)
 
-	text := urlB + "\n" + urlA + "\nhttps://www.skillshare.com/en/user/ada\n" + urlC + " " + urlB + "\n" + other
+	text := urlB + "\n" + urlA + "\nhttps://www.skillshare.com/en/user/ada\nhttps://www.skillshare.com/en/browse/art\n" + urlC + " " + urlB + "\n" + other
 	got, err := h.q.AddMany(context.Background(), text)
 	if err != nil {
 		t.Fatal(err)
@@ -45,7 +45,8 @@ func TestAddManyAddsWhatItCanAndSaysWhatItCouldNot(t *testing.T) {
 	want := []AddResult{
 		{URL: urlB, ID: "2"},
 		{URL: urlA, Duplicate: true, Error: ErrDuplicate.Error()},
-		{URL: "https://www.skillshare.com/en/user/ada", Error: "not the address of a class"},
+		{URL: "https://www.skillshare.com/en/user/ada", Error: "a teacher's profile; add it on its own to pick its classes"},
+		{URL: "https://www.skillshare.com/en/browse/art", Error: "not the address of a class"},
 		{URL: urlC, ID: "3"},
 		{URL: urlB, Duplicate: true, Error: "already earlier in the list you pasted"},
 		{URL: other, ID: "4"},

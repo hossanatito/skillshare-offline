@@ -16,7 +16,7 @@ The plan for the Windows desktop app (`gui/`) and the download code it shares wi
 | 1 | Quick wins | Notifications, retry failed lessons, theme setting, keyboard shortcuts, start with Windows | Built; to be checked on Windows |
 | 2 | Watch offline | Library and player, subtitles, playlist export | Built; to be checked on Windows |
 | 3 | Control downloads | Pause and resume, speed limit, scheduled downloads | Built; to be checked on Windows |
-| 4 | Get classes in faster | Add many at once, whole teacher or saved list, check for new lessons, easier sign-in | 4.1, 4.3 and 4.4 built; 4.2 waits for research |
+| 4 | Get classes in faster | Add many at once, whole teacher or saved list, check for new lessons, easier sign-in | 4.1, 4.3, 4.4 and the teacher half of 4.2 built; the saved list waits for research |
 | 5 | Organise the list | Search, filter and sort, class thumbnails, storage view | Built; to be checked on Windows |
 
 The order is by value and by what builds on what. Phase 1 is small and makes daily use nicer. Phase 2 is the biggest change: the app becomes a place to watch classes, not just save them. Phases 3 to 5 make the list easier to manage once it grows.
@@ -151,7 +151,7 @@ An optional cap on download speed (for example 2 MB/s), shared by every download
 
 Features that add classes or refresh them from the site. They share the address handling in `queue.Add` and the class data request in `internal/skillshare`.
 
-- [ ] **Checked on Windows.** 4.1, 4.3 and 4.4 are built, their Go tests pass (the queue's with the race detector), and the page was tried in Chromium against a mock of the app. Still to do on a Windows machine: paste a list of 5 addresses, one wrong, into the box and with Ctrl+V outside it; check a class you saved a while ago for new lessons; press Test sign-in with a good and with an old `cookies.txt`; run the UI test.
+- [ ] **Checked on Windows.** 4.1, 4.3, 4.4 and the teacher half of 4.2 are built, their Go tests pass (the queue's with the race detector), and the page was tried in Chromium against a mock of the app. Still to do on a Windows machine: paste a list of 5 addresses, one wrong, into the box and with Ctrl+V outside it; paste a teacher's profile address, untick a class, add the rest, and open the profile again to see them marked as in the list; check a class you saved a while ago for new lessons; press Test sign-in with a good and with an old `cookies.txt`; run the UI test.
 
 ### - [x] 4.1 Add many classes at once
 
@@ -164,14 +164,15 @@ Paste several addresses at once (one per line, or separated by spaces) and each 
 
 ### - [ ] 4.2 Whole teacher or saved list
 
-**Waiting:** the research step needs Skillshare, which the machine this was built on can't reach. To unblock it, save a network capture (a `.har` file from the browser's developer tools, with the cookies taken out) of opening a teacher's profile and the "Saved classes" page while signed in.
-
+**Waiting, for the saved list:** a network capture of the "Saved classes" page while signed in (a `.har` file; in Chrome or Edge, "Export HAR (sanitized)" in the Network tab leaves the cookies out). The teacher half is built.
 
 Paste a teacher's profile address or your "Saved classes" page, and pick which of its classes to add.
 
 - **Research first:** find the requests the site makes for a teacher's classes and for the signed-in user's saved list. Neither is used anywhere in the code today.
 - **Where:** new requests in `internal/skillshare`, and a picker in the page listing the classes found, with ticks.
 - **Done when:** a teacher's address lists their classes, and the ticked ones are added like single classes.
+- **Research (teacher):** a capture of a teacher's profile showed no separate request for the classes: the profile page carries them in a script, as `SS.serverBootstrap = {...}`, under `pageData.sections`; the sections of type `classes` hold, for each class, its title, address (`/en/classes/<slug>/<id>`), length, number of students and picture. One page showed 26 classes in the 5 sections the teacher made. Whether a teacher with no sections shows all classes some other way isn't known yet.
+- **Built (teacher):** `skillshare.ParseTeacherURL` knows `skillshare.com/en/user/<name>` (with or without the language), and `Client.FetchTeacher` reads the profile page and `ParseTeacherPage` lists its published classes once each, in the page's order, with the section they're under (`internal/skillshare/teacher.go`; the test page in `testdata` is made up, in the shape of the real one). A private profile, or a page without the data, is an error that says so. In the window, a teacher's address in the box opens a list of the classes with ticks, grouped by section, with length and students; the ones in the list already are marked and can't be ticked, and the rest start ticked. **Add N classes** hands the ticked addresses to `AddMany`, so they are added just like a pasted list. Esc or **Cancel** closes it. A teacher's address inside a pasted list is not added, with a line saying to add it on its own.
 
 ### - [x] 4.3 Check for new lessons
 

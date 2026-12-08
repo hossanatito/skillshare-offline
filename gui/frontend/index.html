@@ -80,10 +80,28 @@
                 <form id="add-form" class="add" autocomplete="off">
                     <i data-icon="link-simple"></i>
                     <input id="url" type="text" spellcheck="false" aria-label="Address of a Skillshare class"
-                           placeholder="Paste a class address, or several, like skillshare.com/en/classes/…"/>
+                           placeholder="Paste a class address, several, or a teacher's profile, like skillshare.com/en/classes/…"/>
                     <button id="add-button" class="primary" type="submit" title="Or press Ctrl+V anywhere to paste and add. Ctrl+L comes back to this box.">Add class</button>
                 </form>
                 <p id="add-error" class="inline-error" role="alert" hidden></p>
+
+                <section id="teacher" class="card teacher" aria-labelledby="teacher-name" hidden>
+                    <div class="card-head">
+                        <div class="card-title">
+                            <h2 id="teacher-name"></h2>
+                            <p id="teacher-sum" class="meta"></p>
+                        </div>
+                        <div class="card-actions">
+                            <button id="teacher-all" class="ghost small" type="button">Tick all</button>
+                            <button id="teacher-none" class="ghost small" type="button">Tick none</button>
+                        </div>
+                    </div>
+                    <div id="teacher-classes" class="lessons"></div>
+                    <div class="teacher-foot">
+                        <button id="teacher-cancel" class="ghost" type="button">Cancel</button>
+                        <button id="teacher-add" class="primary" type="button">Add classes</button>
+                    </div>
+                </section>
 
                 <dl id="stats" class="stats" hidden>
                     <div><dt>Classes</dt><dd id="stat-classes">0</dd></div>

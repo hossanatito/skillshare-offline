@@ -48,6 +48,9 @@ func (q *Queue) AddMany(ctx context.Context, text string) ([]AddResult, error) {
 		switch {
 		case err != nil:
 			results[i].Error = "not the address of a class"
+			if _, terr := skillshare.ParseTeacherURL(address); terr == nil {
+				results[i].Error = "a teacher's profile; add it on its own to pick its classes"
+			}
 			continue
 		case seen[classID]:
 			results[i].Duplicate, results[i].Error = true, "already earlier in the list you pasted"

@@ -291,6 +291,14 @@ button:disabled { opacity: .42; cursor: default; }
 .inline-error { color: var(--bad); margin: 10px 0 0; }
 .inline-error.note { color: var(--muted); }
 
+/* ---------- picking from a teacher's classes ---------- */
+.teacher { margin-top: 16px; }
+.teacher .lessons { max-height: 420px; overflow-y: auto; }
+.teacher h3 { margin: 12px 10px 4px; font-size: 12.5px; font-weight: 600; color: var(--muted); letter-spacing: .01em; }
+.teacher h3:first-child { margin-top: 0; }
+.teacher .pill { margin-left: 8px; }
+.teacher-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
+
 /* ---------- the sum of the list: numbers, no boxes ---------- */
 .stats {
     display: grid;
