@@ -4,6 +4,8 @@ package main
 
 import (
 	"fmt"
+	"log"
+	"runtime/debug"
 	"os"
 	"strings"
 	"time"
@@ -57,7 +59,7 @@ func newTray(app *application.App, svc *Service) *trayMenu {
 	t.pause.SetEnabled(false)
 	t.resume.SetEnabled(false)
 	t.stop.SetEnabled(false)
-	t.startNow.SetHidden(true)
+	t.startNow.SetEnabled(false)
 	return t
 }
 
@@ -72,8 +74,19 @@ func (t *trayMenu) follow(svc *Service, stop <-chan struct{}) {
 			return
 		case <-tick.C:
 		}
-		t.apply(trayStatus(svc.queue.Views(), svc.queue.Progress()))
+		t.update(svc)
 	}
+}
+
+// update brings the tray up to date. Should that ever panic, the tray stays
+// as it was and the log says why, rather than the app closing.
+func (t *trayMenu) update(svc *Service) {
+	defer func() {
+		if r := recover(); r != nil {
+			log.Printf("The tray couldn't be brought up to date: %v\n%s", r, debug.Stack())
+		}
+	}()
+	t.apply(trayStatus(svc.queue.Views(), svc.queue.Progress()))
 }
 
 // apply shows st, when it differs from what is shown.
@@ -87,7 +100,7 @@ func (t *trayMenu) apply(st trayState) {
 		t.pause.SetEnabled(st.canPause)
 		t.resume.SetEnabled(st.canResume)
 		t.stop.SetEnabled(st.canPause)
-		t.startNow.SetHidden(!st.canStartNow)
+		t.startNow.SetEnabled(st.canStartNow)
 	})
 	t.tray.SetTooltip(st.tooltip())
 }
