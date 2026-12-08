@@ -142,6 +142,8 @@ Classes go to `Videos\Skillshare` in your home folder unless you choose another 
 
 **Pause** a class to carry on later from where it stopped, even halfway through a lesson and after quitting the app; **Pause all** and **Resume all** are at the top of the list and in the tray menu. In the settings you can cap the **download speed** for all downloads together, and set **download hours** (say 01:00 to 07:00): a class started at another time waits for them, unless you press **Start now anyway**, and one still going when they end is paused until they start again.
 
+**Paste several addresses at once**, one per line or however they come, and each becomes a class; a line under the box says which weren't added and why. **Check for new lessons**, at the top of the list or on a class, reads finished classes again and ticks only the lessons added since you saved them. In the settings, **Test sign-in** asks Skillshare whether your `cookies.txt` still works, a guide there shows how to export it from Chrome, Edge or Firefox, and the app warns a few days before the sign-in in the file runs out.
+
 Other things worth knowing:
 
 - Windows may show **SmartScreen** the first time, because the program isn't signed: choose **More info → Run anyway**.
@@ -152,7 +154,7 @@ Other things worth knowing:
 
 ## Troubleshooting
 
-- **403 Forbidden / Authentication Failed**: Your `cookies.txt` might be expired or invalid. Refresh the skillshare page and export fresh cookies.
+- **403 Forbidden / Authentication Failed**: Your `cookies.txt` might be expired or invalid. Refresh the skillshare page and export fresh cookies. The tool warns when the dates in the file say the sign-in has run out or soon will.
 - **`unknown command` / `no such command "--url"`**: You left out the `download` subcommand. Use `skillshare-dl download --url ...`.
 - **ffmpeg not found**: Ensure `ffmpeg` is installed and available in your system terminal.
 - **TLS Handshake Error**: If you see networking errors, ensure you are not blocking Cloudflare domains. The tool uses a Firefox fingerprint to blend in.

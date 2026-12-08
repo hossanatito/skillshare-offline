@@ -51,15 +51,19 @@ function eta(seconds) {
     return "about " + Math.floor(minutes / 60) + " h " + String(minutes % 60).padStart(2, "0") + " min left";
 }
 
-const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+const plural = (n, word, many = word + "s") => `${n} ${n === 1 ? word : many}`;
 
 // ---------- messages ----------
-function showError(message) {
+function showError(message, kind = "bad") {
     clearTimeout(errorTimer);
     $("add-error").textContent = message;
     $("add-error").hidden = !message;
-    if (message) errorTimer = setTimeout(() => showError(""), 12000);
+    $("add-error").classList.toggle("note", kind === "note");
+    if (message) errorTimer = setTimeout(() => showError(""), kind === "note" ? 9000 : 12000);
 }
+
+// showNote says how something went that isn't a failure.
+const showNote = (message) => showError(message, "note");
 
 // ---------- the state the app sends ----------
 function showState(next) {
@@ -126,6 +130,11 @@ function renderBanners() {
         out.push(banner(
             `The cookies file can't be used (${esc(s.cookiesProblem)}). Export it again and choose the new file.`,
             `<button class="primary" data-do="pick-cookies">Choose cookies.txt</button>`, "warn"));
+    }
+    if (s.settings.cookieFile && !s.cookiesProblem && s.signInWarning) {
+        const message = s.signInWarning.charAt(0).toUpperCase() + s.signInWarning.slice(1);
+        out.push(banner(`${esc(message)}.`,
+            `<button data-do="signin-help">How to export it</button><button class="primary" data-do="pick-cookies">Choose cookies.txt</button>`, "warn"));
     }
     if (!s.ffmpeg) {
         out.push(banner(
@@ -197,6 +206,7 @@ function renderJobs() {
     const active = jobs.some((j) => j.state === "running" || (j.state === "queued" && !j.waiting));
     $("pause-all").hidden = !active;
     $("resume-all").hidden = active || !jobs.some((j) => j.state === "paused");
+    $("check-all").hidden = !jobs.some(checkable);
     renderStats(jobs);
     $("empty-output").textContent = state.settings.outputDir;
 }
@@ -234,13 +244,14 @@ function cardHTML(job, draft) {
         : "";
     const initial = (job.title || "").trim().charAt(0).toUpperCase();
     const tile = `<span class="tile ${job.state}" aria-hidden="true">${initial ? esc(initial) : icon("link-simple")}</span>`;
-    let h = `<header class="card-head">${tile}<div class="card-title"><h2${fold}>${esc(job.title || job.url)}<span class="pill ${job.state}${job.waiting ? " waiting" : ""}">${pillText(job)}</span></h2>` +
+    let h = `<header class="card-head">${tile}<div class="card-title"><h2${fold}>${esc(job.title || job.url)}<span class="pill ${job.state}${job.waiting ? " waiting" : ""}">${pillText(job)}</span>${job.newLessons ? `<span class="pill new">${plural(job.newLessons, "new lesson")}</span>` : ""}</h2>` +
         (job.title ? `<p class="meta" title="${esc(job.dir)}"><span>${esc(job.teacher)}</span><span>${plural(lessons.filter((l) => l.hasVideo).length, "lesson")}</span><span>${esc(job.duration)}</span></p>` : "") +
         `</div><div class="card-actions">${actionsHTML(job, draft, pickable)}</div></header>`;
     if (job.error) h += `<p class="job-error">${esc(job.error)}</p>`;
     if (job.state === "loading") h += `<p class="status"><span class="spinner"></span>Reading the class…</p>`;
     if (job.state === "queued" && job.waiting) h += `<p class="status">${icon("clock")}Waiting for the download hours. Starts at ${esc(job.opens)}.</p>`;
     else if (job.state === "queued") h += `<p class="status"><span class="spinner"></span>Waiting for the class before it…</p>`;
+    if (job.checking) h += `<p class="status"><span class="spinner"></span>Looking for new lessons…</p>`;
     if (job.state === "paused") h += `<p class="status">${icon("pause")}Paused. Resume carries on from where it stopped.</p>`;
     if (job.state === "running") h += `<div class="progress"><div class="bar indeterminate"><i></i></div><div class="progress-nums"><span class="done-text"></span><span><span class="speed"></span> <span class="eta"></span></span></div></div>`;
     if (lessons.length && job.state !== "ready") h += summaryHTML(job);
@@ -251,6 +262,10 @@ function cardHTML(job, draft) {
 }
 
 const PILL = { loading: "Reading", ready: "Ready", queued: "Queued", running: "Downloading", paused: "Paused", done: "Finished", cancelled: "Stopped", failed: "Failed" };
+
+// checkable says a class can be read again for new lessons: it was read,
+// and nothing is on its way.
+const checkable = (job) => !!job.title && !job.checking && ["done", "cancelled", "failed"].includes(job.state);
 
 function pillText(job) {
     if (job.state === "running" && job.pausing) return "Pausing…";
@@ -303,7 +318,10 @@ function actionsHTML(job, draft, pickable) {
     }
     // The folder exists once a download has started in it.
     if (job.lessons.length && ["running", "paused", "done", "cancelled", "failed"].includes(job.state)) b.push(`<button data-do="folder">${icon("folder-open")}Open folder</button>`);
-    if (job.state !== "queued" && job.state !== "running") b.push(`<button class="ghost" data-do="remove" title="Take this class off the list. Its files stay.">${icon("trash")}Remove</button>`);
+    if (checkable(job) || job.checking) {
+        b.push(`<button class="ghost" data-do="check" title="Read the class again and tick the lessons added since"${job.checking ? " disabled" : ""}>${icon("magnifying-glass")}${job.checking ? "Looking…" : "New lessons?"}</button>`);
+    }
+    if (job.state !== "queued" && job.state !== "running" && !job.checking) b.push(`<button class="ghost" data-do="remove" title="Take this class off the list. Its files stay.">${icon("trash")}Remove</button>`);
     return b.join("");
 }
 
@@ -345,6 +363,7 @@ function lessonNote(l) {
         case "done": return `<span class="lesson-note ok">Saved${l.resolution ? " · " + esc(l.resolution) : ""}</span>`;
         case "failed": return `<span class="lesson-note bad">${esc(l.error || "Failed")}</span>`;
     }
+    if (l.new) return `<span class="lesson-note new">New since the class was saved</span>`;
     return "";
 }
 
@@ -521,6 +540,13 @@ function fillSettings() {
     $("s-autostart").checked = !!s.startWithWindows;
     for (const radio of document.querySelectorAll('input[name="theme"]')) radio.checked = radio.value === (s.theme ?? "");
 
+    const expiry = $("s-signin-expiry");
+    expiry.textContent = !s.cookieFile || state.cookiesProblem ? ""
+        : state.signInWarning ? state.signInWarning.charAt(0).toUpperCase() + state.signInWarning.slice(1) + "."
+            : state.signInExpires ? `By its dates, the sign-in lasts until ${state.signInExpires}.` : "";
+    expiry.className = "help status" + (state.signInWarning ? " bad" : "");
+    $("test-signin").disabled = !s.cookieFile || !!state.cookiesProblem;
+
     const ffmpeg = $("s-ffmpeg-status");
     ffmpeg.textContent = state.ffmpeg ? `Found: ${state.ffmpeg}` : "Not found. Videos can't be saved without it; classes get their resources only.";
     ffmpeg.className = "help status " + (state.ffmpeg ? "ok" : "bad");
@@ -541,31 +567,101 @@ const save = (patch) => () => change(() => Service.SaveSettings({ ...copySetting
 
 // ---------- wiring ----------
 function wireAdd() {
-    $("add-form").addEventListener("submit", async (event) => {
+    $("add-form").addEventListener("submit", (event) => {
         event.preventDefault();
-        const url = $("url").value.trim();
-        if (!url || adding) return;
-        adding = true;
-        $("add-button").disabled = true;
-        $("add-button").textContent = "Reading…";
-        showError("");
-        try {
-            await Service.Add(url);
-            $("url").value = "";
-        } catch (err) {
-            showError(text(err));
-        } finally {
-            adding = false;
-            $("add-button").disabled = false;
-            $("add-button").textContent = "Add class";
-        }
+        addText($("url").value);
     });
     $("url").addEventListener("input", () => showError(""));
+    // The box is one line, so a list pasted into it would lose its line
+    // breaks and run together; a list is added as it is instead.
+    $("url").addEventListener("paste", (event) => {
+        const pasted = event.clipboardData?.getData("text") ?? "";
+        if (addressCount(pasted) < 2) return;
+        event.preventDefault();
+        addText(pasted);
+    });
+}
+
+// addressCount is about how many web addresses text holds: enough to tell
+// one from several.
+const addressCount = (text) => Math.max(
+    (text.match(/https?:\/\//gi) ?? []).length,
+    (text.match(/skillshare\.com\//gi) ?? []).length);
+
+// addText adds the class, or the classes, whose addresses are in text.
+async function addText(raw) {
+    const url = raw.trim();
+    if (!url || adding) return;
+    const many = addressCount(url) > 1;
+    adding = true;
+    $("add-button").disabled = true;
+    $("add-button").textContent = "Reading…";
+    showError("");
+    try {
+        if (many) {
+            showNote(summarizeAdds(await Service.AddMany(url)));
+        } else {
+            await Service.Add(url);
+        }
+        $("url").value = "";
+    } catch (err) {
+        showError(text(err));
+    } finally {
+        adding = false;
+        $("add-button").disabled = false;
+        $("add-button").textContent = "Add class";
+    }
+}
+
+// summarizeAdds says in a line or two what became of a pasted list.
+function summarizeAdds(results) {
+    const added = results.filter((r) => r.id && !r.error).length;
+    const failedToRead = results.filter((r) => r.id && r.error).length;
+    const duplicates = results.filter((r) => r.duplicate).length;
+    const refused = results.filter((r) => !r.id && !r.duplicate);
+    const parts = [added ? `Added ${plural(added, "class", "classes")}.` : "No class was added."];
+    if (failedToRead) parts.push(`${plural(failedToRead, "class", "classes")} couldn't be read; see the card.`);
+    if (duplicates) parts.push(`Skipped ${plural(duplicates, "address", "addresses")} already in the list.`);
+    if (refused.length) {
+        const named = refused.slice(0, 3).map((r) => `${r.url} (${r.error})`).join(", ");
+        parts.push(`Not added: ${named}${refused.length > 3 ? ` and ${refused.length - 3} more` : ""}.`);
+    }
+    return parts.join(" ");
+}
+
+// checkAll looks for new lessons in every class, and says what it found.
+async function checkAll() {
+    const button = $("check-all");
+    button.disabled = true;
+    button.lastChild.textContent = "Looking…";
+    try {
+        showNote(summarizeChecks(await Service.CheckAll() ?? []));
+    } finally {
+        button.disabled = false;
+        button.lastChild.textContent = "Check for new lessons";
+    }
+}
+
+function summarizeChecks(results) {
+    if (!results.length) return "There's no class to look at right now.";
+    const found = results.reduce((n, r) => n + (r.new || 0), 0);
+    const classes = results.filter((r) => r.new > 0).length;
+    const failed = results.filter((r) => r.error).length;
+    const parts = [found
+        ? `Found ${plural(found, "new lesson")} in ${plural(classes, "class", "classes")}. They are ticked, ready to download.`
+        : `No new lessons in ${plural(results.length - failed, "class", "classes")}.`];
+    if (failed) parts.push(`${plural(failed, "class", "classes")} couldn't be read; see the card.`);
+    return parts.join(" ");
 }
 
 // What the buttons in the banners and the empty state do.
 const DOERS = {
     "pick-cookies": () => Service.PickCookiesFile(),
+    "signin-help": () => {
+        showView("settings");
+        $("signin-howto").open = true;
+        $("signin-howto").scrollIntoView({ block: "center" });
+    },
     "pick-ffmpeg": () => Service.PickFFmpeg(),
     "ffmpeg-site": () => Service.OpenExternal(FFMPEG_SITE),
     release: () => Service.OpenExternal(state.update.url),
@@ -597,6 +693,7 @@ function wireBanners() {
     };
     $("empty-cookies").addEventListener("click", () => act(DOERS["pick-cookies"]));
     $("clear-history").addEventListener("click", () => act(clearHistory));
+    $("check-all").addEventListener("click", () => act(checkAll));
     $("pause-all").addEventListener("click", () => act(() => Service.PauseAll()));
     $("resume-all").addEventListener("click", () => act(() => Service.ResumeAll()));
     $("log-folder").addEventListener("click", () => act(() => Service.OpenLogFolder()));
@@ -651,6 +748,12 @@ function wireJobs() {
                 case "pause": await Service.Pause([job.id]); break;
                 case "resume": await Service.Start([job.id]); break;
                 case "start-now": await Service.StartNow([job.id]); break;
+                case "check": {
+                    const [result] = await Service.CheckNew([job.id]);
+                    if (result?.error) throw new Error(result.error);
+                    showNote(result?.new ? `${job.title}: ${plural(result.new, "new lesson")}, ticked and ready to download.` : `${job.title}: no new lessons.`);
+                    break;
+                }
                 case "remove": await Service.Remove([job.id]); break;
                 case "folder": await Service.OpenFolder(job.id); break;
                 case "watch": await openFolder(folderOf(job.dir)); break;
@@ -749,6 +852,22 @@ function wireLog() {
 
 function wireSettings() {
     $("pick-cookies").addEventListener("click", () => change(() => Service.PickCookiesFile()));
+    $("test-signin").addEventListener("click", async () => {
+        const button = $("test-signin"), out = $("signin-result");
+        button.disabled = true;
+        out.textContent = "Asking Skillshare…";
+        out.className = "help status";
+        try {
+            out.textContent = await Service.TestSignIn();
+            out.className = "help status ok";
+        } catch (err) {
+            const message = text(err);
+            out.textContent = message.charAt(0).toUpperCase() + message.slice(1);
+            out.className = "help status bad";
+        } finally {
+            button.disabled = false;
+        }
+    });
     $("pick-output").addEventListener("click", () => change(() => Service.PickOutputDir()));
     $("pick-ffmpeg").addEventListener("click", () => change(() => Service.PickFFmpeg()));
     $("clear-ffmpeg").addEventListener("click", save({ ffmpegPath: "" }));
@@ -848,6 +967,7 @@ function wireKeys() {
         if (!pasted) return;
         event.preventDefault();
         showView("classes");
+        if (addressCount(pasted) > 1) return addText(pasted);
         $("url").value = pasted;
         $("add-form").requestSubmit();
     });

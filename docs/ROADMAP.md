@@ -16,7 +16,7 @@ The plan for the Windows desktop app (`gui/`) and the download code it shares wi
 | 1 | Quick wins | Notifications, retry failed lessons, theme setting, keyboard shortcuts, start with Windows | Built; to be checked on Windows |
 | 2 | Watch offline | Library and player, subtitles, playlist export | Built; to be checked on Windows |
 | 3 | Control downloads | Pause and resume, speed limit, scheduled downloads | Built; to be checked on Windows |
-| 4 | Get classes in faster | Add many at once, whole teacher or saved list, check for new lessons, easier sign-in | Not started |
+| 4 | Get classes in faster | Add many at once, whole teacher or saved list, check for new lessons, easier sign-in | 4.1, 4.3 and 4.4 built; 4.2 waits for research |
 | 5 | Organise the list | Search, filter and sort, class thumbnails, storage view | Not started |
 
 The order is by value and by what builds on what. Phase 1 is small and makes daily use nicer. Phase 2 is the biggest change: the app becomes a place to watch classes, not just save them. Phases 3 to 5 make the list easier to manage once it grows.
@@ -151,15 +151,21 @@ An optional cap on download speed (for example 2 MB/s), shared by every download
 
 Features that add classes or refresh them from the site. They share the address handling in `queue.Add` and the class data request in `internal/skillshare`.
 
-### - [ ] 4.1 Add many classes at once
+- [ ] **Checked on Windows.** 4.1, 4.3 and 4.4 are built, their Go tests pass (the queue's with the race detector), and the page was tried in Chromium against a mock of the app. Still to do on a Windows machine: paste a list of 5 addresses, one wrong, into the box and with Ctrl+V outside it; check a class you saved a while ago for new lessons; press Test sign-in with a good and with an old `cookies.txt`; run the UI test.
+
+### - [x] 4.1 Add many classes at once
 
 Paste several addresses at once (one per line, or separated by spaces) and each becomes a class in the list.
 
 - **Where:** `main.js` splits the input, and the Go side adds each address and reports which failed and why. Duplicates of a class already in the list are skipped with a note.
 - **Optional:** "Watch the clipboard": when a Skillshare class address is copied anywhere, the app offers to add it. Off by default.
 - **Done when:** pasting 5 addresses, one of them wrong, adds 4 classes and names the one that failed.
+- **Built:** `Queue.AddMany` and `queue.Addresses` (`internal/queue/many.go`) pick the addresses out of any text (lines, spaces, commas, or none at all, as when a one-line box dropped the line breaks), skip classes already in the list or twice in the text, and read three classes at a time. The page sends a pasted list straight to it, from the address box or Ctrl+V anywhere, and says in a line under the box what was added, skipped or refused, and why. "Watch the clipboard" is not built: it would need a timer reading the clipboard from Go, and pasting a list covers the need.
 
 ### - [ ] 4.2 Whole teacher or saved list
+
+**Waiting:** the research step needs Skillshare, which the machine this was built on can't reach. To unblock it, save a network capture (a `.har` file from the browser's developer tools, with the cookies taken out) of opening a teacher's profile and the "Saved classes" page while signed in.
+
 
 Paste a teacher's profile address or your "Saved classes" page, and pick which of its classes to add.
 
@@ -167,14 +173,15 @@ Paste a teacher's profile address or your "Saved classes" page, and pick which o
 - **Where:** new requests in `internal/skillshare`, and a picker in the page listing the classes found, with ticks.
 - **Done when:** a teacher's address lists their classes, and the ticked ones are added like single classes.
 
-### - [ ] 4.3 Check for new lessons
+### - [x] 4.3 Check for new lessons
 
 Classes sometimes gain lessons after they were saved. A "Check for new lessons" action, on each class and for the whole list, reads the class again and offers anything new.
 
 - **Where:** `queue` re-reads a finished class (`ensureLoaded` already knows how) and compares lessons. Cards show "2 new lessons".
 - **Done when:** a saved class with a lesson added on the site shows that lesson as new and downloads only it.
+- **Built:** `Queue.CheckNew` and `CheckAll` (`internal/queue/check.go`) read finished, stopped or failed classes again, three at a time, into the folder they already have. A lesson is new when the class had none with its title; new lessons are marked "New since the class was saved", the card gets an "N new lessons" pill, and only they are ticked, so **Download** gets just them. With nothing new, what was ticked stays ticked. The marks are kept with the list until the lessons are saved. A class can't be started, changed or removed while it is read. Each card has **New lessons?**, and the top of the list **Check for new lessons**. A lesson inserted in the middle of a class shifts the numbers in the file names after it, so those later lessons are downloaded again under their new names; that is how files are named today, not something this check adds.
 
-### - [ ] 4.4 Easier sign-in
+### - [x] 4.4 Easier sign-in
 
 Make `cookies.txt` less of a hurdle.
 
@@ -183,6 +190,8 @@ Make `cookies.txt` less of a hurdle.
 - **Help:** a short guide in the page with the steps for Chrome, Edge and Firefox.
 - **Where:** `internal/skillshare/cookiesafety.go` already reads the file, and the result shows on the Settings page and in the banner.
 - **Done when:** an expired file is named as expired before a download fails because of it.
+- **Built:** `skillshare.ReadSignInExpiry` takes the latest expiry date of the file's Skillshare cookies that may sign in, leaving out analytics, consent and bot-check cookies and those without a date. Within 5 days of it, or after, a banner names the file and the date, with **How to export it** and **Choose cookies.txt**; Settings shows the date. The CLI prints the same as a warning. **Test sign-in** (`Client.CheckSignIn`) asks for the stream of the last lesson of a class in the list (the first ones are often free previews), and says whether Skillshare took the cookies, refused them, or couldn't be asked. A guide for Chrome, Edge and Firefox folds out under the cookies field.
+- **Not confirmed on a real file:** this machine can't reach Skillshare, so which cookie holds the sign-in is a guess from the cookie names. The date is the latest of the possible ones, so it may say a sign-in lasts longer than it does, but never shorter; Test sign-in is the sure answer. The test needs a class in the list.
 
 ---
 

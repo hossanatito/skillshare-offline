@@ -32,6 +32,8 @@ var (
 	// ErrNoLessons says no lesson is selected. The resources alone are fine
 	// when the videos are left out.
 	ErrNoLessons = errors.New("tick at least one lesson")
+	// ErrNoAddress says a text had no web address in it.
+	ErrNoAddress = errors.New("no class address in that text")
 	// ErrClosed says the queue is shutting down and takes no new work.
 	ErrClosed = errors.New("the app is closing")
 )
@@ -95,6 +97,9 @@ type LessonView struct {
 	BytesDone  int64  `json:"bytesDone"`
 	BytesTotal int64  `json:"bytesTotal"`
 	Phase      string `json:"phase,omitempty"`
+	// New says the lesson was added to the class after it was first read,
+	// and isn't saved yet.
+	New bool `json:"new,omitempty"`
 }
 
 // ResourceView is one class resource, such as an attachment, for display.
@@ -120,6 +125,10 @@ type JobView struct {
 	Waiting  bool   `json:"waiting"`
 	Opens    string `json:"opens,omitempty"`
 	StartNow bool   `json:"startNow"`
+	// Checking says the class is being read again, to find lessons added
+	// since it was; NewLessons is how many it found that aren't saved yet.
+	Checking   bool `json:"checking"`
+	NewLessons int  `json:"newLessons"`
 	// Error says why the job failed, if it did.
 	Error string `json:"error,omitempty"`
 	// Collapsed says the window shows the class without its lessons.
@@ -223,6 +232,7 @@ type Job struct {
 	startNow     bool // runs whatever the download window says
 	waiting      bool // queued, waiting for the download window
 	opens        string
+	checking     bool // being read again for new lessons
 	// Collapsed says the window shows the class without its lessons.
 	Collapsed bool
 	Class     *app.Class // nil until loaded
@@ -250,6 +260,8 @@ type Lesson struct {
 	Phase      string
 	BytesDone  int64
 	BytesTotal int64
+	// New marks a lesson added since the class was first read.
+	New bool
 }
 
 // Queue runs jobs one at a time. Its methods are safe to call from several
@@ -329,26 +341,36 @@ func (q *Queue) Add(ctx context.Context, courseURL string) (JobView, error) {
 	if err != nil {
 		return JobView{}, fmt.Errorf("invalid course URL: %w", err)
 	}
-
 	q.mu.Lock()
+	job, err := q.newJob(courseURL, classID)
+	q.mu.Unlock()
+	if err != nil {
+		return JobView{}, err
+	}
+	q.changed()
+	return q.loadNew(ctx, job)
+}
+
+// newJob puts a class in the list, to be read. The caller holds q.mu.
+func (q *Queue) newJob(courseURL string, classID int) (*Job, error) {
 	if q.closed {
-		q.mu.Unlock()
-		return JobView{}, ErrClosed
+		return nil, ErrClosed
 	}
 	for _, j := range q.jobs {
 		if j.classID == classID {
-			q.mu.Unlock()
-			return JobView{}, ErrDuplicate
+			return nil, ErrDuplicate
 		}
 	}
 	q.nextID++
 	job := &Job{ID: strconv.Itoa(q.nextID), URL: courseURL, classID: classID, State: JobLoading}
 	q.jobs = append(q.jobs, job)
-	q.mu.Unlock()
-	q.changed()
+	return job, nil
+}
 
+// loadNew reads the details of a class newJob put in the list.
+func (q *Queue) loadNew(ctx context.Context, job *Job) (JobView, error) {
 	defaults := q.deps.Defaults()
-	class, qualities, err := q.deps.Load(ctx, courseURL, defaults.OutputDir)
+	class, qualities, err := q.deps.Load(ctx, job.URL, defaults.OutputDir)
 
 	q.mu.Lock()
 	if err != nil {
@@ -379,7 +401,7 @@ func (q *Queue) Configure(id string, sel Selection) (JobView, error) {
 	case job.Class == nil:
 		q.mu.Unlock()
 		return JobView{}, ErrNotLoaded
-	case job.State == JobLoading || job.State == JobQueued || job.State == JobRunning:
+	case job.State == JobLoading || job.State == JobQueued || job.State == JobRunning || job.checking:
 		q.mu.Unlock()
 		return JobView{}, ErrRunning
 	}
@@ -433,6 +455,9 @@ func (q *Queue) start(now bool, ids []string) error {
 				firstErr = ErrNotFound
 			}
 			continue
+		}
+		if job.checking {
+			continue // starts once it is read; ask again then
 		}
 		if now && !job.startNow {
 			job.startNow = true
@@ -623,7 +648,7 @@ func (q *Queue) Remove(ids ...string) error {
 			if firstErr == nil {
 				firstErr = ErrNotFound
 			}
-		case job.State == JobQueued || job.State == JobRunning:
+		case job.State == JobQueued || job.State == JobRunning || job.checking:
 			if firstErr == nil {
 				firstErr = ErrRunning
 			}
@@ -682,7 +707,7 @@ func (q *Queue) Busy() bool {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	for _, j := range q.jobs {
-		if j.State == JobLoading || j.State == JobQueued || j.State == JobRunning {
+		if j.State == JobLoading || j.State == JobQueued || j.State == JobRunning || j.checking {
 			return true
 		}
 	}
@@ -1010,6 +1035,7 @@ func (j *Job) view() JobView {
 		Pausing:    j.pausing,
 		Waiting:    j.waiting && j.State == JobQueued,
 		StartNow:   j.startNow,
+		Checking:   j.checking,
 		Error:      j.Error,
 		Collapsed:  j.Collapsed,
 		Selection:  j.Selection,
@@ -1041,7 +1067,11 @@ func (j *Job) view() JobView {
 			BytesDone:  l.BytesDone,
 			BytesTotal: l.BytesTotal,
 			Phase:      l.Phase,
+			New:        l.New && l.State != app.LessonDone && l.State != app.LessonExists,
 		})
+		if v.Lessons[i].New {
+			v.NewLessons++
+		}
 		switch {
 		case l.State == app.LessonDone || l.State == app.LessonExists:
 			v.LessonsDone++

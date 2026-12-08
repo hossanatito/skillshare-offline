@@ -7,6 +7,7 @@ import (
 	"log"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/cristalhq/acmd"
 	"github.com/hossanatito/skillshare-offline/internal/app"
@@ -150,6 +151,9 @@ func runDownload(ctx context.Context, cfg Config) error {
 		return err
 	}
 	printInfo("Cookies loaded")
+	if warning := app.SignInWarning(cfg.CookieFile, time.Now()); warning != "" {
+		log.Println("WARN: " + warning)
+	}
 
 	// Create Skillshare client
 	client := skillshare.NewClient(cookies)

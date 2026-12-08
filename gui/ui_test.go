@@ -97,8 +97,8 @@ func TestPage(t *testing.T) {
 		// A class whose lessons can be ticked also offers to tick them all.
 		const ticks = "Tick all|Untick all"
 		for i, want := range []string{
-			"Download 3 lessons|Watch|Remove|" + ticks, "Pause|Cancel|Watch|Open folder", "Retry 1 failed lesson|Watch|Open folder|Remove|" + ticks,
-			"Download 2 lessons|Watch|Open folder|Remove|" + ticks, "Pause|Cancel", "Remove", "Try again|Remove",
+			"Download 3 lessons|Watch|Remove|" + ticks, "Pause|Cancel|Watch|Open folder", "Retry 1 failed lesson|Watch|Open folder|New lessons?|Remove|" + ticks,
+			"Download 2 lessons|Watch|Open folder|New lessons?|Remove|" + ticks, "Pause|Cancel", "Remove", "Try again|Remove",
 		} {
 			if i >= len(buttons) {
 				t.Fatalf("card %d is missing; there are %d", i+1, len(buttons))
@@ -736,6 +736,10 @@ func registerAppMethodIDs() {
 	application.RegisterBindingMethodID((*Service).Version, id("Version"))
 	application.RegisterBindingMethodID((*Service).State, id("State"))
 	application.RegisterBindingMethodID((*Service).Add, id("Add"))
+	application.RegisterBindingMethodID((*Service).AddMany, id("AddMany"))
+	application.RegisterBindingMethodID((*Service).CheckNew, id("CheckNew"))
+	application.RegisterBindingMethodID((*Service).CheckAll, id("CheckAll"))
+	application.RegisterBindingMethodID((*Service).TestSignIn, id("TestSignIn"))
 	application.RegisterBindingMethodID((*Service).Configure, id("Configure"))
 	application.RegisterBindingMethodID((*Service).Start, id("Start"))
 	application.RegisterBindingMethodID((*Service).StartNow, id("StartNow"))

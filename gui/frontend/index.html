@@ -60,6 +60,9 @@
                         <p class="sub">Save classes to your computer and watch them anywhere, even offline.</p>
                     </div>
                     <div class="top-actions">
+                        <button id="check-all" class="ghost" type="button" hidden
+                                title="Reads every finished class again and ticks the lessons added since it was saved.">
+                            <i data-icon="magnifying-glass"></i><span>Check for new lessons</span></button>
                         <button id="pause-all" class="ghost" type="button" hidden
                                 title="Stops every download so it can carry on later from where it is.">
                             <i data-icon="pause"></i>Pause all</button>
@@ -74,7 +77,7 @@
                 <form id="add-form" class="add" autocomplete="off">
                     <i data-icon="link-simple"></i>
                     <input id="url" type="text" spellcheck="false" aria-label="Address of a Skillshare class"
-                           placeholder="Paste a class address, like skillshare.com/en/classes/…"/>
+                           placeholder="Paste a class address, or several, like skillshare.com/en/classes/…"/>
                     <button id="add-button" class="primary" type="submit" title="Or press Ctrl+V anywhere to paste and add. Ctrl+L comes back to this box.">Add class</button>
                 </form>
                 <p id="add-error" class="inline-error" role="alert" hidden></p>
@@ -210,7 +213,32 @@
                                 <button id="pick-cookies" type="button">Choose…</button>
                             </div>
                             <p class="help">If downloads stop working, export it again and choose the new file.</p>
+                            <p id="s-signin-expiry" class="help status"></p>
                         </div>
+                        <div class="field">
+                            <div class="test-row">
+                                <button id="test-signin" type="button">Test sign-in</button>
+                                <span id="signin-result" class="help status" role="status"></span>
+                            </div>
+                            <p class="help">Asks Skillshare for a video of a class in your list, the way a download does.</p>
+                        </div>
+                        <details id="signin-howto" class="howto">
+                            <summary>How to export cookies.txt</summary>
+                            <p>Sign in to skillshare.com in your browser first, in a normal window: a private window's cookies end when it closes.</p>
+                            <h3>Chrome or Edge</h3>
+                            <ol>
+                                <li>Install the extension “Get cookies.txt LOCALLY” from the Chrome Web Store. Edge can install it from there once “Allow extensions from other stores” is on.</li>
+                                <li>Open any page on skillshare.com, click the extension's icon, and press <b>Export</b>. It saves the cookies of the site you are on.</li>
+                                <li>Choose the saved file above.</li>
+                            </ol>
+                            <h3>Firefox</h3>
+                            <ol>
+                                <li>Install the add-on “cookies.txt” from Firefox Add-ons.</li>
+                                <li>Open any page on skillshare.com, click the add-on's icon, and pick <b>Current Site</b>.</li>
+                                <li>Choose the saved file above.</li>
+                            </ol>
+                            <p>The file signs in as you: keep it to yourself, and leave it out of bug reports. The app sends it to Skillshare only.</p>
+                        </details>
                     </div>
                 </section>
 

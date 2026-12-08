@@ -18,7 +18,9 @@ import (
 	"github.com/hossanatito/skillshare-offline/internal/desktop"
 	"github.com/hossanatito/skillshare-offline/internal/library"
 	"github.com/hossanatito/skillshare-offline/internal/queue"
+	"github.com/hossanatito/skillshare-offline/internal/redact"
 	"github.com/hossanatito/skillshare-offline/internal/settings"
+	"github.com/hossanatito/skillshare-offline/internal/skillshare"
 	"github.com/hossanatito/skillshare-offline/internal/throttle"
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
@@ -100,6 +102,58 @@ func (s *Service) Add(url string) (queue.JobView, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), loadTimeout)
 	defer cancel()
 	return s.queue.Add(ctx, url)
+}
+
+// AddMany puts every class address in text in the list: a few at a time,
+// in the order they come. It says what became of each.
+func (s *Service) AddMany(text string) ([]queue.AddResult, error) {
+	n := len(queue.Addresses(text))
+	ctx, cancel := context.WithTimeout(context.Background(), loadTimeout*time.Duration(1+n/3))
+	defer cancel()
+	return s.queue.AddMany(ctx, text)
+}
+
+// CheckNew reads classes again to find lessons added since they were saved.
+// What it finds is ticked, ready to download.
+func (s *Service) CheckNew(ids []string) []queue.CheckResult {
+	ctx, cancel := context.WithTimeout(context.Background(), loadTimeout*time.Duration(1+len(ids)/3))
+	defer cancel()
+	return s.queue.CheckNew(ctx, ids...)
+}
+
+// CheckAll looks for new lessons in every class that isn't busy.
+func (s *Service) CheckAll() []queue.CheckResult {
+	ctx, cancel := context.WithTimeout(context.Background(), loadTimeout*time.Duration(1+len(s.queue.Views())/3))
+	defer cancel()
+	return s.queue.CheckAll(ctx)
+}
+
+// TestSignIn asks Skillshare for a video of a class in the list, the way a
+// download does, and says whether the cookies were accepted.
+func (s *Service) TestSignIn() (string, error) {
+	cookies, err := s.cookies()
+	if err != nil {
+		return "", redact.Error(err)
+	}
+	classID := 0
+	for _, v := range s.queue.Views() {
+		if v.ClassID != 0 {
+			classID = v.ClassID
+			break
+		}
+	}
+	if classID == 0 {
+		return "", errors.New("add a class first: the test asks Skillshare for one of its videos")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), loadTimeout)
+	defer cancel()
+	if err := skillshare.NewClient(cookies).CheckSignIn(ctx, classID); err != nil {
+		if errors.Is(err, skillshare.ErrNotSignedIn) {
+			return "", err
+		}
+		return "", redact.Error(fmt.Errorf("couldn't tell: %w", err))
+	}
+	return "Skillshare accepted the sign-in.", nil
 }
 
 // Configure changes what a job downloads. It works on a job that isn't

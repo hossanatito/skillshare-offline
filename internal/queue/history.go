@@ -115,6 +115,7 @@ func restoredJob(id string, v JobView, classID int) *Job {
 		})
 		j.Lessons[i] = Lesson{
 			Selected: kept.Selected, State: settled(kept.State), Error: kept.Error, Resolution: kept.Resolution, BytesTotal: -1,
+			New: kept.New,
 		}
 	}
 	j.Class = c
@@ -146,7 +147,7 @@ func (q *Queue) Clear() error {
 	busy := false
 	var discard []string
 	for _, j := range q.jobs {
-		if j.State == JobQueued || j.State == JobRunning {
+		if j.State == JobQueued || j.State == JobRunning || j.checking {
 			kept = append(kept, j)
 			busy = true
 		} else if j.State == JobPaused {

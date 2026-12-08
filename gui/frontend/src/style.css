@@ -289,6 +289,7 @@ button:disabled { opacity: .42; cursor: default; }
 .add input:focus { box-shadow: none; }
 .add button { height: 40px; padding: 0 18px; }
 .inline-error { color: var(--bad); margin: 10px 0 0; }
+.inline-error.note { color: var(--muted); }
 
 /* ---------- the sum of the list: numbers, no boxes ---------- */
 .stats {
@@ -420,6 +421,7 @@ button:disabled { opacity: .42; cursor: default; }
 .pill.running, .pill.done { background: var(--accent-soft); color: var(--accent-ink); }
 .pill.failed { background: var(--bad-soft); color: var(--bad); }
 .pill.cancelled, .pill.paused { background: var(--warn-soft); color: var(--warn); }
+.pill.new { background: var(--accent-soft); color: var(--accent-ink); margin-left: 6px; }
 .pill.queued.waiting { background: var(--raise); color: var(--text); }
 .tile.paused { background: var(--warn-soft); color: var(--warn); }
 .status > .icon { width: 16px; height: 16px; margin-right: 8px; flex-shrink: 0; }
@@ -907,3 +909,20 @@ kbd + kbd { margin-left: 0; }
 .numbers + .help { margin-top: -10px; }
 .schedule-times input { width: 150px; }
 .schedule-times input:disabled { opacity: .5; }
+
+/* A lesson added to a class after it was saved. */
+.lesson-note.new { color: var(--accent-ink); }
+
+/* Test sign-in: the button, and what Skillshare said. */
+.test-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.test-row .help { margin: 0; }
+
+/* How to export cookies.txt, folded until asked for. */
+.howto { border: 1px solid var(--line); border-radius: var(--r-control); padding: 0 14px; background: var(--raise); }
+.howto summary { cursor: pointer; padding: 10px 0; font-weight: 550; font-size: 13.5px; }
+.howto[open] summary { border-bottom: 1px solid var(--line); margin-bottom: 4px; }
+.howto h3 { font-size: 13px; margin: 14px 0 4px; }
+.howto p, .howto ol { font-size: 13px; color: var(--muted); margin: 8px 0; }
+.howto ol { padding-left: 20px; }
+.howto li + li { margin-top: 4px; }
+.howto p:last-child { margin-bottom: 12px; }
