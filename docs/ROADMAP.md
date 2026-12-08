@@ -17,7 +17,7 @@ The plan for the Windows desktop app (`gui/`) and the download code it shares wi
 | 2 | Watch offline | Library and player, subtitles, playlist export | Built; to be checked on Windows |
 | 3 | Control downloads | Pause and resume, speed limit, scheduled downloads | Built; to be checked on Windows |
 | 4 | Get classes in faster | Add many at once, whole teacher or saved list, check for new lessons, easier sign-in | 4.1, 4.3 and 4.4 built; 4.2 waits for research |
-| 5 | Organise the list | Search, filter and sort, class thumbnails, storage view | Not started |
+| 5 | Organise the list | Search, filter and sort, class thumbnails, storage view | Built; to be checked on Windows |
 
 The order is by value and by what builds on what. Phase 1 is small and makes daily use nicer. Phase 2 is the biggest change: the app becomes a place to watch classes, not just save them. Phases 3 to 5 make the list easier to manage once it grows.
 
@@ -199,24 +199,29 @@ Make `cookies.txt` less of a hurdle.
 
 Make a long list easy to find things in. All three features work on the class cards and what they show.
 
-### - [ ] 5.1 Search, filter and sort
+- [ ] **Checked on Windows.** Every feature below is built, its Go tests pass, and the page was tried in Chromium against a mock of the app. Still to do on a Windows machine: add a class and see its picture in the list, then again after a restart with the network off; compare a few sizes on the Storage page with Explorer's (right-click the folder, Properties, "Size"); delete a class's files and see it leave the list and the Library; run the UI test.
+
+### - [x] 5.1 Search, filter and sort
 
 A search box (title or teacher), filter chips (All, Downloading, Finished, Failed) and sort (newest, title, teacher).
 
 - **Where:** `main.js` only; the list is already in the page. The chosen filter and sort are kept between starts.
 - **Done when:** with 50 classes, typing three letters narrows the list without lag.
+- **Built:** a bar above the list once it has two classes: a search box (title, teacher or address; every word must match, case and accents ignored), chips with counts (All, Downloading, Finished, Failed or stopped; "Downloading" takes in queued, paused and classes being read too) and a sort (oldest first, newest first, title, teacher). The filter and the sort are kept in the page between starts; the search isn't. Cards that don't match are hidden, not redrawn, and only moved when the order changes, so typing stays quick. "No class matches" offers to show them all.
 
-### - [ ] 5.2 Class thumbnails
+### - [x] 5.2 Class thumbnails
 
 Show the class cover image instead of the letter square, in the list and in the Library.
 
 - **Partly built in Phase 2:** each run saves `cover.jpg` and the Library shows it. What's left is the list of classes.
 - **Where:** the class data already carries `image_thumbnail` and `image_huge` (`internal/skillshare/models.go`). Save the image as `cover.jpg` in the class folder when the class is added, and serve it like the videos (2.1), so it shows offline too. The letter square stays as the fallback.
 - **Done when:** covers show offline after a restart, and a class without one shows its letter.
+- **Built:** when a class is read, its small picture (`image_thumbnail`) is saved to `%APPDATA%\skillshare-offline\covers\<class id>.jpg`, not in the class folder: a class you only add and never download gets no folder. Once a download has saved `cover.jpg` in the class folder, that one is used. The pictures are served under `/covers/<class id>` (`library.CoverHandler`), only for classes in the list and only if the file really is a picture. Taking a class off the list deletes its kept picture. A picture that fails to load leaves the letter.
 
-### - [ ] 5.3 Storage view
+### - [x] 5.3 Storage view
 
 How much disk each class uses, the total, and the free space left on the drive, with "Delete files" next to "Remove from list".
 
 - **Where:** a Go method that sums each class folder's size. Deleting asks first, names the folder, and only removes files inside `OutputDir`.
 - **Done when:** sizes match Explorer's, and deleting a class frees its space and removes it from the list and the Library.
+- **Built:** a **Storage** page (Ctrl+3) with the space the classes use, their number, and the free space on the drive (`fsutil.FreeSpace`), then every class folder, largest first, with its picture, size, a bar and **Open** / **Delete files**. Sizes add up every file in the folder, resources and kept pieces included, without following links, as Explorer's "Size" does. Only folders that look like class folders (named `[id] Title`, or holding `class.json`) are listed or can be deleted, so other folders in the output folder are never touched. Deleting asks first, naming the folder and its size, and is refused while that class is downloading or being read. The class then leaves the list; the Library no longer finds it. "Delete files" lives on the Storage page rather than on each card, which already has many buttons.

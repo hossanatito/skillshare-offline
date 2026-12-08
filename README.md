@@ -144,6 +144,8 @@ Classes go to `Videos\Skillshare` in your home folder unless you choose another 
 
 **Paste several addresses at once**, one per line or however they come, and each becomes a class; a line under the box says which weren't added and why. **Check for new lessons**, at the top of the list or on a class, reads finished classes again and ticks only the lessons added since you saved them. In the settings, **Test sign-in** asks Skillshare whether your `cookies.txt` still works, a guide there shows how to export it from Chrome, Edge or Firefox, and the app warns a few days before the sign-in in the file runs out.
 
+A long list has a **search box, filters and a sort** above it, and each class shows its picture. The **Storage** page shows how much room each saved class takes and what is left on the drive, and can delete a class's files.
+
 Other things worth knowing:
 
 - Windows may show **SmartScreen** the first time, because the program isn't signed: choose **More info → Run anyway**.

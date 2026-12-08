@@ -87,6 +87,8 @@ func (s *Service) loadClass(ctx context.Context, courseURL, outputDir string) (*
 		return nil, nil, redact.Error(fmt.Errorf("failed to fetch class data: %w", err))
 	}
 
+	s.saveThumbnail(class)
+
 	s.mu.Lock()
 	ffmpeg := s.ffmpeg()
 	s.mu.Unlock()

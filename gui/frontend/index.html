@@ -36,6 +36,9 @@
                 <i data-icon="play-circle"></i><span class="nav-label">Library</span>
                 <span id="library-count" class="nav-count" hidden></span>
             </button>
+            <button id="nav-storage" class="nav-item" type="button" data-view="storage" title="Storage (Ctrl+3)">
+                <i data-icon="hard-drives"></i><span class="nav-label">Storage</span>
+            </button>
             <button id="settings-open" class="nav-item" type="button" data-view="settings" title="Settings (Ctrl+,)">
                 <i data-icon="gear-six"></i><span class="nav-label">Settings</span>
             </button>
@@ -103,7 +106,49 @@
                     <p class="muted">Classes are saved to <span id="empty-output" class="path"></span></p>
                 </section>
 
+                <div id="list-tools" class="list-tools" hidden>
+                    <label class="search">
+                        <i data-icon="magnifying-glass"></i>
+                        <input id="job-search" type="search" spellcheck="false" placeholder="Search by title or teacher" aria-label="Search the classes"/>
+                    </label>
+                    <div class="segmented chips" role="radiogroup" aria-label="Show">
+                        <label><input type="radio" name="job-filter" value="all" checked/><span>All <b id="count-all"></b></span></label>
+                        <label><input type="radio" name="job-filter" value="active"/><span>Downloading <b id="count-active"></b></span></label>
+                        <label><input type="radio" name="job-filter" value="done"/><span>Finished <b id="count-done"></b></span></label>
+                        <label><input type="radio" name="job-filter" value="problem"/><span>Failed or stopped <b id="count-problem"></b></span></label>
+                    </div>
+                    <label class="sort">
+                        <span>Sort</span>
+                        <select id="job-sort" aria-label="Sort the classes">
+                            <option value="added">Oldest first</option>
+                            <option value="newest">Newest first</option>
+                            <option value="title">Title</option>
+                            <option value="teacher">Teacher</option>
+                        </select>
+                    </label>
+                </div>
+
                 <section id="jobs" class="jobs"></section>
+                <p id="jobs-none" class="muted none" hidden>No class matches. <button id="jobs-reset" class="link" type="button">Show them all</button></p>
+            </section>
+
+            <!-- How much room the saved classes take -->
+            <section id="view-storage" class="view storage" aria-labelledby="storage-title" hidden>
+                <header class="top">
+                    <div>
+                        <h1 id="storage-title">Storage</h1>
+                        <p class="sub">How much room each saved class takes in <span id="storage-dir" class="path"></span></p>
+                    </div>
+                    <button id="storage-refresh" class="ghost" type="button"><i data-icon="arrow-clockwise"></i>Measure again</button>
+                </header>
+                <p id="storage-error" class="inline-error" role="alert" hidden></p>
+                <dl id="storage-stats" class="stats">
+                    <div><dt>Used by classes</dt><dd id="storage-total">…</dd></div>
+                    <div><dt>Classes</dt><dd id="storage-count">…</dd></div>
+                    <div><dt>Free on the drive</dt><dd id="storage-free">…</dd></div>
+                </dl>
+                <div id="storage-list" class="storage-list"></div>
+                <p id="storage-none" class="muted none" hidden>Nothing is saved in this folder yet.</p>
             </section>
 
             <!-- The classes saved on this computer -->

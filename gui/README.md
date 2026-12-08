@@ -11,6 +11,7 @@
 | `Ctrl+,` | Opens Settings |
 | `Ctrl+1` | Goes back to the classes |
 | `Ctrl+2` | Opens the Library |
+| `Ctrl+3` | Opens Storage |
 | `Esc` | Leaves the player or Settings, or closes the log |
 
 In the player:

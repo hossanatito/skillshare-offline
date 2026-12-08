@@ -65,7 +65,7 @@ func main() {
 		Assets: application.AssetOptions{
 			// The library's player loads saved videos from /media/; the
 			// handler only serves files of class folders in the output folder.
-			Handler: library.Handler(svc.outputDir, application.AssetFileServerFS(assets)),
+			Handler: library.CoverHandler(svc.coverFile, library.Handler(svc.outputDir, application.AssetFileServerFS(assets))),
 		},
 		SingleInstance: &application.SingleInstanceOptions{
 			UniqueID: singleInstanceID,

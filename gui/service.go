@@ -184,12 +184,36 @@ func (s *Service) ResumeAll() { s.queue.ResumeAll() }
 func (s *Service) Cancel(ids []string) error { return s.queue.Cancel(ids...) }
 
 // Remove takes jobs out of the list. The files that were downloaded stay.
-func (s *Service) Remove(ids []string) error { return s.queue.Remove(ids...) }
+func (s *Service) Remove(ids []string) error {
+	before := s.queue.Views()
+	err := s.queue.Remove(ids...)
+	s.forgetGone(before)
+	return err
+}
 
 // ClearHistory takes every class off the list. The files that were downloaded
 // stay. A class that is queued or downloading has to be cancelled first, and
 // stays on the list until it is.
-func (s *Service) ClearHistory() error { return s.queue.Clear() }
+func (s *Service) ClearHistory() error {
+	before := s.queue.Views()
+	err := s.queue.Clear()
+	s.forgetGone(before)
+	return err
+}
+
+// forgetGone removes the pictures kept for the classes of before that are
+// no longer in the list.
+func (s *Service) forgetGone(before []queue.JobView) {
+	still := map[int]bool{}
+	for _, v := range s.queue.Views() {
+		still[v.ClassID] = true
+	}
+	for _, v := range before {
+		if v.ClassID != 0 && !still[v.ClassID] {
+			forgetThumbnail(v.ClassID)
+		}
+	}
+}
 
 // SetCollapsed says whether the window shows a class without its lessons. It
 // is kept with the list, so that the next start shows the window as it was

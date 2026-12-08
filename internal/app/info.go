@@ -108,11 +108,22 @@ func ReadClassInfo(dir string) (*ClassInfo, error) {
 // saveCover downloads the class picture once. The picture is a nicety: it
 // is fetched without cookies, and a failure only leaves it out.
 func (c *Class) saveCover(ctx context.Context) error {
-	path := filepath.Join(c.Dir, CoverFile)
-	if c.imageURL == "" || fileExists(path) {
+	return savePicture(ctx, c.imageURL, filepath.Join(c.Dir, CoverFile))
+}
+
+// SaveThumbnail saves a small picture of the class to path, once: the list
+// of classes shows it before anything of the class is saved. A class
+// without a picture saves nothing.
+func (c *Class) SaveThumbnail(ctx context.Context, path string) error {
+	return savePicture(ctx, c.thumbURL, path)
+}
+
+// savePicture downloads the picture at url to path, unless path is there.
+func savePicture(ctx context.Context, url, path string) error {
+	if url == "" || fileExists(path) {
 		return nil
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.imageURL, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return err
 	}
@@ -133,6 +144,9 @@ func (c *Class) saveCover(ctx context.Context) error {
 	}
 	if len(data) > maxCoverBytes {
 		return fmt.Errorf("picture is larger than %d bytes", maxCoverBytes)
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
 	}
 	return fsutil.CopyToFileAtomic(path, bytes.NewReader(data))
 }

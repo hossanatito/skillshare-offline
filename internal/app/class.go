@@ -77,6 +77,7 @@ type Class struct {
 	courseURL string // the class page
 	webURL    string // where Skillshare keeps the project guide
 	imageURL  string // the class' cover picture
+	thumbURL  string // a smaller one, for the list of classes
 }
 
 // Lesson is one video of a class.
@@ -124,6 +125,7 @@ func LoadClass(ctx context.Context, client *skillshare.Client, courseURL, output
 		courseURL: courseURL,
 		webURL:    classData.WebURL,
 		imageURL:  firstNonEmpty(classData.ImageHuge, classData.ImageThumbnail, classData.ImageSmall),
+		thumbURL:  firstNonEmpty(classData.ImageThumbnail, classData.ImageSmall, classData.ImageHuge),
 	}
 	for i, l := range classData.ToLessons() {
 		lesson := Lesson{

@@ -250,7 +250,7 @@ func TestPage(t *testing.T) {
 		st.Jobs[0].Teacher = `<script>window.__pwned=2</script>`
 		u.show(t, st, `qa(".lesson-title", card(1))[0].textContent.includes("img src=x")`)
 		got := u.object(t, `return {
-			images: qa("#jobs img").length, scripts: qa("#jobs script").length, pwned: window.__pwned || 0,
+			images: qa("#jobs .lessons img, #jobs .meta img, #jobs h2 img").length, scripts: qa("#jobs script").length, pwned: window.__pwned || 0,
 			shown: qa(".lesson-title", card(1))[0].textContent.slice(4),
 			teacher: text(q(".meta", card(1)))}`)
 		u.want(t, got, "images", float64(0), "scripts", float64(0), "pwned", float64(0), "shown", hostile)
@@ -740,6 +740,8 @@ func registerAppMethodIDs() {
 	application.RegisterBindingMethodID((*Service).CheckNew, id("CheckNew"))
 	application.RegisterBindingMethodID((*Service).CheckAll, id("CheckAll"))
 	application.RegisterBindingMethodID((*Service).TestSignIn, id("TestSignIn"))
+	application.RegisterBindingMethodID((*Service).Storage, id("Storage"))
+	application.RegisterBindingMethodID((*Service).DeleteClassFiles, id("DeleteClassFiles"))
 	application.RegisterBindingMethodID((*Service).Configure, id("Configure"))
 	application.RegisterBindingMethodID((*Service).Start, id("Start"))
 	application.RegisterBindingMethodID((*Service).StartNow, id("StartNow"))

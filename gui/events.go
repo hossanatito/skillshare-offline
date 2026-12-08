@@ -44,6 +44,8 @@ type State struct {
 	// SignInExpires is the day the sign-in in the cookies file runs out, as
 	// "20 January 2027", or "" when the file doesn't say.
 	SignInExpires string `json:"signInExpires"`
+	// Covers are the addresses of the classes' pictures, by job ID.
+	Covers map[string]string `json:"covers"`
 }
 
 // State returns everything the window shows. The page asks for it when it
@@ -74,6 +76,7 @@ func (s *Service) snapshot() State {
 		}
 	}
 	state.Jobs = s.queue.Views()
+	state.Covers = covers(state.Jobs)
 	state.Busy = s.queue.Busy()
 	return state
 }

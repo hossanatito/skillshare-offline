@@ -106,6 +106,16 @@ func WatchPath() (string, error) {
 	return filepath.Join(dir, "watch.json"), nil
 }
 
+// CoversDir is where the pictures of the classes in the list are kept, for
+// classes that have nothing saved yet.
+func CoversDir() (string, error) {
+	dir, err := appDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "covers"), nil
+}
+
 // appDir is the folder in the user's application data folder where the app
 // keeps what it remembers between launches.
 func appDir() (string, error) {

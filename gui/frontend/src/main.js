@@ -177,7 +177,7 @@ function renderJobs() {
         }
         const draft = drafts.get(job.id);
         // The card also looks different with and without ffmpeg.
-        const key = JSON.stringify([job, draft && [draft.quality, draft.resources, [...draft.ticks]], state.ffmpeg]);
+        const key = JSON.stringify([job, draft && [draft.quality, draft.resources, [...draft.ticks]], state.ffmpeg, state.covers?.[job.id]]);
         if (key === card.key) continue; // nothing changed for this class
         card.key = key;
         // Keep the keyboard where it was, across the redraw.
@@ -202,6 +202,7 @@ function renderJobs() {
     }
     $("empty").hidden = jobs.length > 0;
     $("clear-history").disabled = jobs.length === 0;
+    arrangeJobs();
     // Pause all while something is on its way; resume all once it is all paused.
     const active = jobs.some((j) => j.state === "running" || (j.state === "queued" && !j.waiting));
     $("pause-all").hidden = !active;
@@ -209,6 +210,171 @@ function renderJobs() {
     $("check-all").hidden = !jobs.some(checkable);
     renderStats(jobs);
     $("empty-output").textContent = state.settings.outputDir;
+}
+
+// ---------- search, filter and sort ----------
+// The filter and the order are kept between starts; the search isn't.
+const listView = {
+    filter: localStorage.getItem("jobFilter") || "all",
+    sort: localStorage.getItem("jobSort") || "added",
+    search: "",
+};
+
+// The groups the filter shows.
+const GROUPS = {
+    all: () => true,
+    active: (j) => ["loading", "queued", "running", "paused"].includes(j.state) || j.checking,
+    done: (j) => j.state === "done",
+    problem: (j) => j.state === "failed" || j.state === "cancelled",
+};
+
+const byText = (pick) => (a, b) => (pick(a) || "\uffff").localeCompare(pick(b) || "\uffff", undefined, { sensitivity: "base", numeric: true });
+const SORTS = {
+    added: (a, b) => Number(a.id) - Number(b.id),
+    newest: (a, b) => Number(b.id) - Number(a.id),
+    title: byText((j) => j.title),
+    teacher: (a, b) => byText((j) => j.teacher)(a, b) || byText((j) => j.title)(a, b),
+};
+
+// foldText makes text comparable whatever its case and accents.
+const foldText = (text) => String(text ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+function matches(job) {
+    if (!GROUPS[listView.filter](job)) return false;
+    const words = foldText(listView.search).split(/\s+/).filter(Boolean);
+    if (!words.length) return true;
+    const hay = foldText(`${job.title} ${job.teacher} ${job.url}`);
+    return words.every((w) => hay.includes(w));
+}
+
+// arrangeJobs shows the cards that match, in the chosen order. Cards are
+// only moved when the order changed, so nothing redraws for nothing.
+function arrangeJobs() {
+    const jobs = state?.jobs ?? [];
+    $("list-tools").hidden = jobs.length < 2;
+    for (const [name, test] of Object.entries(GROUPS)) $("count-" + name).textContent = String(jobs.filter(test).length);
+    const sorted = [...jobs].sort(SORTS[listView.sort] ?? SORTS.added);
+    let shown = 0;
+    const list = $("jobs");
+    sorted.forEach((job, i) => {
+        const el = cards.get(job.id)?.el;
+        if (!el) return;
+        const show = jobs.length < 2 || matches(job);
+        el.hidden = !show;
+        if (show) shown++;
+        if (list.children[i] !== el) list.insertBefore(el, list.children[i] ?? null);
+    });
+    $("jobs-none").hidden = jobs.length === 0 || shown > 0;
+}
+
+function wireListTools() {
+    $("job-sort").value = listView.sort;
+    for (const radio of document.querySelectorAll('input[name="job-filter"]')) {
+        radio.checked = radio.value === listView.filter;
+        radio.addEventListener("change", () => {
+            listView.filter = radio.value;
+            localStorage.setItem("jobFilter", radio.value);
+            arrangeJobs();
+        });
+    }
+    $("job-sort").addEventListener("change", (event) => {
+        listView.sort = event.target.value;
+        localStorage.setItem("jobSort", listView.sort);
+        arrangeJobs();
+    });
+    $("job-search").addEventListener("input", (event) => {
+        listView.search = event.target.value;
+        arrangeJobs();
+    });
+    $("jobs-reset").addEventListener("click", () => {
+        listView.search = "";
+        $("job-search").value = "";
+        listView.filter = "all";
+        localStorage.setItem("jobFilter", "all");
+        document.querySelector('input[name="job-filter"][value="all"]').checked = true;
+        arrangeJobs();
+    });
+    // A picture that can't be loaded leaves the letter under it.
+    $("jobs").addEventListener("error", (event) => {
+        if (event.target.tagName === "IMG") {
+            event.target.parentElement?.classList.remove("has-cover");
+            event.target.remove();
+        }
+    }, true);
+}
+
+// ---------- storage ----------
+let storageBusy = false;
+
+async function refreshStorage() {
+    if (storageBusy) return;
+    storageBusy = true;
+    $("storage-error").hidden = true;
+    $("storage-refresh").disabled = true;
+    try {
+        renderStorage(await Service.Storage());
+    } catch (err) {
+        $("storage-error").textContent = text(err);
+        $("storage-error").hidden = false;
+    } finally {
+        storageBusy = false;
+        $("storage-refresh").disabled = false;
+    }
+}
+
+function renderStorage(st) {
+    const folders = st.folders ?? [];
+    $("storage-dir").textContent = st.outputDir;
+    $("storage-total").textContent = bytes(st.total);
+    $("storage-count").textContent = String(folders.length);
+    $("storage-free").textContent = st.free >= 0 ? bytes(st.free) : "unknown";
+    $("storage-none").hidden = folders.length > 0;
+    const largest = Math.max(1, ...folders.map((f) => f.bytes));
+    $("storage-list").innerHTML = folders.map((f) => {
+        const initial = (f.title || "").trim().charAt(0).toUpperCase();
+        const tile = `<span class="tile${f.cover ? " has-cover" : ""}" aria-hidden="true">${esc(initial)}${f.cover ? `<img src="${esc(f.cover)}" alt="" loading="lazy"/>` : ""}</span>`;
+        const where = f.jobId ? "In your list" : "Not in your list";
+        const del = f.busy
+            ? `<button class="ghost danger" disabled title="Cancel the download first">${icon("trash")}Delete files</button>`
+            : `<button class="ghost danger" data-do="delete" title="Delete this folder and everything in it">${icon("trash")}Delete files</button>`;
+        return `<div class="store-row" data-folder="${esc(f.folder)}">${tile}` +
+            `<div class="store-main"><h3 title="${esc(f.folder)}">${esc(f.title)}</h3>` +
+            `<p class="meta"><span>${plural(f.videos, "video")}</span><span>${where}</span></p>` +
+            `<div class="store-bar"><i style="width:${Math.max(1, Math.round((f.bytes / largest) * 100))}%"></i></div></div>` +
+            `<span class="store-size">${bytes(f.bytes)}</span>` +
+            `<div class="store-actions"><button data-do="open">${icon("folder-open")}Open</button>${del}</div></div>`;
+    }).join("");
+}
+
+function wireStorage() {
+    $("storage-refresh").addEventListener("click", refreshStorage);
+    $("storage-list").addEventListener("error", (event) => {
+        if (event.target.tagName === "IMG") {
+            event.target.parentElement?.classList.remove("has-cover");
+            event.target.remove();
+        }
+    }, true);
+    $("storage-list").addEventListener("click", async (event) => {
+        const button = event.target.closest("[data-do]");
+        const row = button?.closest(".store-row");
+        if (!row) return;
+        const folder = row.dataset.folder;
+        try {
+            if (button.dataset.do === "open") {
+                await Service.OpenLibraryFolder(folder, false);
+                return;
+            }
+            const size = row.querySelector(".store-size").textContent;
+            if (!confirm(`Delete the folder "${folder}" and everything in it (${size})? This can't be undone. If the class is in your list, it leaves the list too.`)) return;
+            button.disabled = true;
+            await Service.DeleteClassFiles(folder);
+            await refreshStorage();
+        } catch (err) {
+            $("storage-error").textContent = text(err);
+            $("storage-error").hidden = false;
+            button.disabled = false;
+        }
+    });
 }
 
 // renderStats sums the list up above it, and next to "Classes" on the left.
@@ -243,7 +409,8 @@ function cardHTML(job, draft) {
         ? ` data-do="fold" data-k="fold" tabindex="0" role="button" aria-expanded="${job.collapsed ? "false" : "true"}" title="${job.collapsed ? "Show" : "Hide"} the lessons"`
         : "";
     const initial = (job.title || "").trim().charAt(0).toUpperCase();
-    const tile = `<span class="tile ${job.state}" aria-hidden="true">${initial ? esc(initial) : icon("link-simple")}</span>`;
+    const cover = state.covers?.[job.id];
+    const tile = `<span class="tile ${job.state}${cover ? " has-cover" : ""}" aria-hidden="true">${initial ? esc(initial) : icon("link-simple")}${cover ? `<img src="${esc(cover)}" alt="" loading="lazy" decoding="async"/>` : ""}</span>`;
     let h = `<header class="card-head">${tile}<div class="card-title"><h2${fold}>${esc(job.title || job.url)}<span class="pill ${job.state}${job.waiting ? " waiting" : ""}">${pillText(job)}</span>${job.newLessons ? `<span class="pill new">${plural(job.newLessons, "new lesson")}</span>` : ""}</h2>` +
         (job.title ? `<p class="meta" title="${esc(job.dir)}"><span>${esc(job.teacher)}</span><span>${plural(lessons.filter((l) => l.hasVideo).length, "lesson")}</span><span>${esc(job.duration)}</span></p>` : "") +
         `</div><div class="card-actions">${actionsHTML(job, draft, pickable)}</div></header>`;
@@ -799,7 +966,7 @@ function wireJobs() {
 }
 
 // The pages, and the item of the rail each one lights up.
-const VIEWS = { classes: "view-classes", library: "view-library", player: "view-player", settings: "settings" };
+const VIEWS = { classes: "view-classes", library: "view-library", player: "view-player", storage: "view-storage", settings: "settings" };
 const NAV_OF = { player: "library" };
 const currentView = () => Object.keys(VIEWS).find((name) => !$(VIEWS[name]).hidden) ?? "classes";
 
@@ -818,6 +985,7 @@ function showView(name) {
         $("settings-error").hidden = true;
     }
     if (name === "library") refreshLibrary();
+    if (name === "storage") refreshStorage();
     for (const [view, id] of Object.entries(VIEWS)) $(id).hidden = view !== name;
     document.querySelector(".main").classList.toggle("watching", name === "player");
     const lit = NAV_OF[name] ?? name;
@@ -955,6 +1123,8 @@ function wireKeys() {
             showView("classes");
         } else if (key === "2") {
             showView("library");
+        } else if (key === "3") {
+            showView("storage");
         } else {
             return;
         }
@@ -982,6 +1152,8 @@ Events.On("reveal", guarded(reveal));
 
 drawIcons();
 wireAdd();
+wireListTools();
+wireStorage();
 wireBanners();
 wireJobs();
 wireLog();

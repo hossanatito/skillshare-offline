@@ -19,6 +19,7 @@ import downloadSimple from "@phosphor-icons/core/assets/regular/download-simple.
 import filmStrip from "@phosphor-icons/core/assets/regular/film-strip.svg?raw";
 import folderOpen from "@phosphor-icons/core/assets/regular/folder-open.svg?raw";
 import gearSix from "@phosphor-icons/core/assets/regular/gear-six.svg?raw";
+import hardDrives from "@phosphor-icons/core/assets/regular/hard-drives.svg?raw";
 import info from "@phosphor-icons/core/assets/regular/info.svg?raw";
 import linkSimple from "@phosphor-icons/core/assets/regular/link-simple.svg?raw";
 import clock from "@phosphor-icons/core/assets/regular/clock.svg?raw";
@@ -49,6 +50,7 @@ const ICONS = {
     "film-strip": filmStrip,
     "folder-open": folderOpen,
     "gear-six": gearSix,
+    "hard-drives": hardDrives,
     info,
     "link-simple": linkSimple,
     clock,

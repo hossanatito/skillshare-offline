@@ -926,3 +926,44 @@ kbd + kbd { margin-left: 0; }
 .howto ol { padding-left: 20px; }
 .howto li + li { margin-top: 4px; }
 .howto p:last-child { margin-bottom: 12px; }
+
+/* ---------- the class list: covers, search, filter and sort ---------- */
+.tile { position: relative; overflow: hidden; }
+.tile img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.tile.has-cover { background: var(--raise); }
+.tile.has-cover::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .08); }
+
+.list-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-top: 28px; }
+.list-tools .search { flex: 1 1 220px; width: auto; max-width: 320px; }
+.chips span { padding: 6px 12px; font-size: 13px; white-space: nowrap; }
+.chips b { font: 500 11.5px var(--mono); color: var(--faint); margin-left: 4px; }
+.chips input:checked + span b { color: var(--accent-ink); }
+.sort { display: flex; align-items: center; gap: 8px; margin-left: auto; color: var(--muted); font-size: 13px; }
+.sort select { padding: 7px 10px; font-size: 13px; }
+.list-tools + .jobs { margin-top: 16px; }
+.card[hidden] { display: none; }
+
+/* ---------- storage ---------- */
+.storage-list { display: flex; flex-direction: column; margin-top: 24px; border-top: 1px solid var(--line); }
+.store-row {
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr) 96px auto;
+    align-items: center;
+    gap: 16px;
+    padding: 14px 4px;
+    border-bottom: 1px solid var(--line);
+}
+.store-row .tile { width: 44px; height: 44px; }
+.store-main { min-width: 0; }
+.store-main h3 { font-size: 14px; font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.store-main .meta { margin-top: 2px; }
+.store-bar { height: 4px; margin-top: 10px; border-radius: 999px; background: var(--raise); overflow: hidden; }
+.store-bar i { display: block; height: 100%; background: var(--accent); border-radius: inherit; }
+.store-size { font: 500 14px var(--mono); text-align: right; font-variant-numeric: tabular-nums; }
+.store-actions { display: flex; gap: 6px; }
+button.danger { color: var(--bad); }
+button.danger:hover:not(:disabled) { background: var(--bad-soft); border-color: transparent; }
+@media (max-width: 760px) {
+    .store-row { grid-template-columns: 44px minmax(0, 1fr) auto; }
+    .store-actions { grid-column: 2 / -1; }
+}
