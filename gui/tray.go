@@ -5,8 +5,8 @@ package main
 import (
 	"fmt"
 	"log"
-	"runtime/debug"
 	"os"
+	"runtime/debug"
 	"strings"
 	"time"
 
