@@ -16,8 +16,12 @@ import (
 
 	"github.com/hossanatito/skillshare-offline/internal/app"
 	"github.com/hossanatito/skillshare-offline/internal/desktop"
+	"github.com/hossanatito/skillshare-offline/internal/library"
 	"github.com/hossanatito/skillshare-offline/internal/queue"
+	"github.com/hossanatito/skillshare-offline/internal/redact"
 	"github.com/hossanatito/skillshare-offline/internal/settings"
+	"github.com/hossanatito/skillshare-offline/internal/skillshare"
+	"github.com/hossanatito/skillshare-offline/internal/throttle"
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
@@ -30,10 +34,14 @@ type Service struct {
 	app    *application.App
 	window *application.WebviewWindow
 
-	appDir    string       // where the program is; an ffmpeg beside it is used
-	queue     *queue.Queue // the classes to download
-	pageReady atomic.Bool  // the page asked for its first picture, so it listens now
-	dirty     atomic.Bool  // the page's picture of the app is out of date
+	appDir    string            // where the program is; an ffmpeg beside it is used
+	queue     *queue.Queue      // the classes to download
+	notes     *notifier         // shows Windows notifications; nil in tests
+	progress  *library.Progress // how far each lesson of the library was watched
+	limiter   *throttle.Limiter // the speed limit all downloads share
+	closing   atomic.Bool       // the app is quitting: what stops now is no news
+	pageReady atomic.Bool       // the page asked for its first picture, so it listens now
+	dirty     atomic.Bool       // the page's picture of the app is out of date
 	// historyFile is where the list of classes is kept between starts, and ""
 	// when nothing is kept (in a test, which has nothing of the user's).
 	historyFile  string
@@ -66,7 +74,10 @@ func newService() *Service {
 		s.logLine(app.LevelWarn, err.Error()+". The defaults are in use until the settings are saved.")
 	}
 
+	s.limiter = throttle.New(loaded.SpeedLimit)
 	s.queue = s.newQueue()
+	s.queue.SetSchedule(loaded.Window())
+	s.openProgress()
 	if path, err := settings.HistoryPath(); err == nil {
 		s.historyFile = path
 		s.restoreHistory()
@@ -93,6 +104,58 @@ func (s *Service) Add(url string) (queue.JobView, error) {
 	return s.queue.Add(ctx, url)
 }
 
+// AddMany puts every class address in text in the list: a few at a time,
+// in the order they come. It says what became of each.
+func (s *Service) AddMany(text string) ([]queue.AddResult, error) {
+	n := len(queue.Addresses(text))
+	ctx, cancel := context.WithTimeout(context.Background(), loadTimeout*time.Duration(1+n/3))
+	defer cancel()
+	return s.queue.AddMany(ctx, text)
+}
+
+// CheckNew reads classes again to find lessons added since they were saved.
+// What it finds is ticked, ready to download.
+func (s *Service) CheckNew(ids []string) []queue.CheckResult {
+	ctx, cancel := context.WithTimeout(context.Background(), loadTimeout*time.Duration(1+len(ids)/3))
+	defer cancel()
+	return s.queue.CheckNew(ctx, ids...)
+}
+
+// CheckAll looks for new lessons in every class that isn't busy.
+func (s *Service) CheckAll() []queue.CheckResult {
+	ctx, cancel := context.WithTimeout(context.Background(), loadTimeout*time.Duration(1+len(s.queue.Views())/3))
+	defer cancel()
+	return s.queue.CheckAll(ctx)
+}
+
+// TestSignIn asks Skillshare for a video of a class in the list, the way a
+// download does, and says whether the cookies were accepted.
+func (s *Service) TestSignIn() (string, error) {
+	cookies, err := s.cookies()
+	if err != nil {
+		return "", redact.Error(err)
+	}
+	classID := 0
+	for _, v := range s.queue.Views() {
+		if v.ClassID != 0 {
+			classID = v.ClassID
+			break
+		}
+	}
+	if classID == 0 {
+		return "", errors.New("add a class first: the test asks Skillshare for one of its videos")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), loadTimeout)
+	defer cancel()
+	if err := skillshare.NewClient(cookies).CheckSignIn(ctx, classID); err != nil {
+		if errors.Is(err, skillshare.ErrNotSignedIn) {
+			return "", err
+		}
+		return "", redact.Error(fmt.Errorf("couldn't tell: %w", err))
+	}
+	return "Skillshare accepted the sign-in.", nil
+}
+
 // Configure changes what a job downloads. It works on a job that isn't
 // loading, queued or running.
 func (s *Service) Configure(id string, sel queue.Selection) (queue.JobView, error) {
@@ -103,17 +166,54 @@ func (s *Service) Configure(id string, sel queue.Selection) (queue.JobView, erro
 // for the lessons that are not saved yet.
 func (s *Service) Start(ids []string) error { return s.queue.Start(ids...) }
 
+// StartNow starts jobs whatever the download hours say.
+func (s *Service) StartNow(ids []string) error { return s.queue.StartNow(ids...) }
+
+// Pause stops jobs so that they carry on later where they stopped: a
+// running one keeps the pieces it has.
+func (s *Service) Pause(ids []string) error { return s.queue.Pause(ids...) }
+
+// PauseAll pauses everything that is queued or downloading.
+func (s *Service) PauseAll() { s.queue.PauseAll() }
+
+// ResumeAll starts every paused class again.
+func (s *Service) ResumeAll() { s.queue.ResumeAll() }
+
 // Cancel stops jobs. A running one finishes the pieces it is on, leaving
 // nothing half-written behind.
 func (s *Service) Cancel(ids []string) error { return s.queue.Cancel(ids...) }
 
 // Remove takes jobs out of the list. The files that were downloaded stay.
-func (s *Service) Remove(ids []string) error { return s.queue.Remove(ids...) }
+func (s *Service) Remove(ids []string) error {
+	before := s.queue.Views()
+	err := s.queue.Remove(ids...)
+	s.forgetGone(before)
+	return err
+}
 
 // ClearHistory takes every class off the list. The files that were downloaded
 // stay. A class that is queued or downloading has to be cancelled first, and
 // stays on the list until it is.
-func (s *Service) ClearHistory() error { return s.queue.Clear() }
+func (s *Service) ClearHistory() error {
+	before := s.queue.Views()
+	err := s.queue.Clear()
+	s.forgetGone(before)
+	return err
+}
+
+// forgetGone removes the pictures kept for the classes of before that are
+// no longer in the list.
+func (s *Service) forgetGone(before []queue.JobView) {
+	still := map[int]bool{}
+	for _, v := range s.queue.Views() {
+		still[v.ClassID] = true
+	}
+	for _, v := range before {
+		if v.ClassID != 0 && !still[v.ClassID] {
+			forgetThumbnail(v.ClassID)
+		}
+	}
+}
 
 // SetCollapsed says whether the window shows a class without its lessons. It
 // is kept with the list, so that the next start shows the window as it was
@@ -206,12 +306,18 @@ func (s *Service) SaveSettings(st settings.Settings) error {
 // changeSettings changes the settings, checks them and saves them.
 func (s *Service) changeSettings(change func(*settings.Settings)) error {
 	s.mu.Lock()
-	st := s.settings
+	old := s.settings
+	st := old
 	change(&st)
 	s.mu.Unlock()
 
 	if err := st.Validate(); err != nil {
 		return err
+	}
+	if st.StartWithWindows != old.StartWithWindows {
+		if err := setStartWithWindows(st.StartWithWindows); err != nil {
+			return err
+		}
 	}
 	if err := st.Save(); err != nil {
 		return err
@@ -219,6 +325,8 @@ func (s *Service) changeSettings(change func(*settings.Settings)) error {
 	s.mu.Lock()
 	s.settings, s.settingsProblem = st, ""
 	s.mu.Unlock()
+	s.limiter.SetRate(st.SpeedLimit)
+	s.queue.SetSchedule(st.Window())
 	s.dirty.Store(true)
 	return nil
 }
@@ -273,6 +381,7 @@ func (s *Service) Quit() {
 // shutdown cancels every job and waits for the running download to stop, for
 // at most half a minute.
 func (s *Service) shutdown() {
+	s.closing.Store(true)
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	if err := s.queue.Shutdown(ctx); err != nil {

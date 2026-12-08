@@ -3,108 +3,449 @@
 <head>
     <meta charset="UTF-8"/>
     <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-    <meta name="color-scheme" content="light dark"/>
-    <link rel="stylesheet" href="/style.css"/>
+    <meta name="color-scheme" content="dark light"/>
+    <link rel="icon" href="/logo.svg" type="image/svg+xml"/>
+    <script>
+        // The look, before anything is drawn: the one chosen last time, or
+        // the system's. The page keeps it up to date from the settings.
+        (function () {
+            var chosen = localStorage.getItem("theme");
+            var light = chosen === "light" || (chosen !== "dark" && matchMedia("(prefers-color-scheme: light)").matches);
+            document.documentElement.dataset.theme = light ? "light" : "dark";
+        })();
+    </script>
+    <link rel="stylesheet" href="/src/style.css"/>
     <title>Skillshare Offline</title>
 </head>
 <body>
-<header class="top">
-    <h1>Skillshare Offline</h1>
-    <span id="version" class="muted"></span>
-    <button id="clear-history" class="ghost" type="button" disabled
-            title="Takes every class off the list. The files that were downloaded stay.">Clear history</button>
-    <button id="settings-open" class="ghost" type="button">Settings</button>
-</header>
+<div class="backdrop" aria-hidden="true"></div>
 
-<main class="content">
-    <form id="add-form" class="add" autocomplete="off">
-        <input id="url" type="text" spellcheck="false" aria-label="Address of a Skillshare class"
-               placeholder="Paste the address of a class page, like https://www.skillshare.com/en/classes/…"/>
-        <button id="add-button" class="primary" type="submit">Add class</button>
-    </form>
-    <p id="add-error" class="inline-error" role="alert" hidden></p>
-
-    <div id="banners"></div>
-
-    <section id="empty" class="empty" hidden>
-        <h2>Save a class to watch it offline</h2>
-        <ol>
-            <li><strong>Sign in once.</strong> Export your Skillshare sign-in as a <code>cookies.txt</code> file and choose it here.
-                <button id="empty-cookies" class="link" type="button">Choose cookies.txt</button></li>
-            <li><strong>Paste the address of a class</strong> in the box above.</li>
-            <li><strong>Tick the lessons</strong> you want and press Download.</li>
-        </ol>
-        <p class="muted">Classes are saved to <span id="empty-output"></span>.</p>
-    </section>
-
-    <section id="jobs" class="jobs"></section>
-</main>
-
-<footer class="logbar">
-    <button id="log-toggle" class="ghost" type="button" aria-expanded="false">
-        Log <span id="log-count" class="count" hidden>0</span>
-    </button>
-    <button id="log-folder" class="ghost" type="button">Open log folder</button>
-    <pre id="log" class="log" hidden></pre>
-</footer>
-
-<dialog id="settings">
-    <form method="dialog" class="settings-form">
-        <h2>Settings</h2>
-
-        <div class="field">
-            <label for="s-cookies">cookies.txt</label>
-            <div class="row">
-                <input id="s-cookies" readonly placeholder="none chosen yet"/>
-                <button id="pick-cookies" class="ghost" type="button">Choose…</button>
-            </div>
-            <p class="help">Holds your Skillshare sign-in. If downloads stop working, export it again and choose the new file.</p>
+<div class="shell">
+    <aside class="rail">
+        <div class="brand">
+            <img src="/logo.svg" alt="" width="30" height="30"/>
+            <span class="brand-name">Skillshare <span>Offline</span></span>
         </div>
 
-        <div class="field">
-            <label for="s-output">Save classes in</label>
-            <div class="row">
-                <input id="s-output" readonly/>
-                <button id="pick-output" class="ghost" type="button">Choose…</button>
-            </div>
-            <p class="help">Each class gets its own folder. Classes already in the list stay where they are.</p>
+        <nav class="nav" aria-label="Sections">
+            <button id="nav-classes" class="nav-item active" type="button" data-view="classes" aria-current="page" title="Classes (Ctrl+1)">
+                <i data-icon="stack"></i><span class="nav-label">Classes</span>
+                <span id="nav-count" class="nav-count" hidden></span>
+            </button>
+            <button id="nav-library" class="nav-item" type="button" data-view="library" title="Library (Ctrl+2)">
+                <i data-icon="play-circle"></i><span class="nav-label">Library</span>
+                <span id="library-count" class="nav-count" hidden></span>
+            </button>
+            <button id="nav-storage" class="nav-item" type="button" data-view="storage" title="Storage (Ctrl+3)">
+                <i data-icon="hard-drives"></i><span class="nav-label">Storage</span>
+            </button>
+            <button id="settings-open" class="nav-item" type="button" data-view="settings" title="Settings (Ctrl+,)">
+                <i data-icon="gear-six"></i><span class="nav-label">Settings</span>
+            </button>
+        </nav>
+
+        <div class="rail-foot">
+            <button id="log-toggle" class="nav-item" type="button" aria-expanded="false" title="Activity log (Esc closes it)">
+                <i data-icon="terminal-window"></i><span class="nav-label">Activity log</span>
+                <span id="log-count" class="nav-count" hidden>0</span>
+            </button>
+            <span id="version"></span>
+        </div>
+    </aside>
+
+    <div class="main">
+        <div class="scroller">
+            <!-- The list of classes -->
+            <section id="view-classes" class="view" aria-labelledby="classes-title">
+                <header class="top">
+                    <div>
+                        <h1 id="classes-title">Your classes</h1>
+                        <p class="sub">Save classes to your computer and watch them anywhere, even offline.</p>
+                    </div>
+                    <div class="top-actions">
+                        <button id="check-all" class="ghost" type="button" hidden
+                                title="Reads every finished class again and ticks the lessons added since it was saved.">
+                            <i data-icon="magnifying-glass"></i><span>Check for new lessons</span></button>
+                        <button id="pause-all" class="ghost" type="button" hidden
+                                title="Stops every download so it can carry on later from where it is.">
+                            <i data-icon="pause"></i>Pause all</button>
+                        <button id="resume-all" class="ghost" type="button" hidden>
+                            <i data-icon="play"></i>Resume all</button>
+                        <button id="clear-history" class="ghost" type="button" disabled
+                                title="Takes every class off the list. The files that were downloaded stay.">
+                            <i data-icon="broom"></i>Clear history</button>
+                    </div>
+                </header>
+
+                <form id="add-form" class="add" autocomplete="off">
+                    <i data-icon="link-simple"></i>
+                    <input id="url" type="text" spellcheck="false" aria-label="Address of a Skillshare class"
+                           placeholder="Paste a class address, several, or a teacher's profile, like skillshare.com/en/classes/…"/>
+                    <button id="add-button" class="primary" type="submit" title="Or press Ctrl+V anywhere to paste and add. Ctrl+L comes back to this box.">Add class</button>
+                </form>
+                <p id="add-error" class="inline-error" role="alert" hidden></p>
+
+                <section id="teacher" class="card teacher" aria-labelledby="teacher-name" hidden>
+                    <div class="card-head">
+                        <div class="card-title">
+                            <h2 id="teacher-name"></h2>
+                            <p id="teacher-sum" class="meta"></p>
+                        </div>
+                        <div class="card-actions">
+                            <button id="teacher-all" class="ghost small" type="button">Tick all</button>
+                            <button id="teacher-none" class="ghost small" type="button">Tick none</button>
+                        </div>
+                    </div>
+                    <div id="teacher-classes" class="lessons"></div>
+                    <div class="teacher-foot">
+                        <button id="teacher-cancel" class="ghost" type="button">Cancel</button>
+                        <button id="teacher-add" class="primary" type="button">Add classes</button>
+                    </div>
+                </section>
+
+                <dl id="stats" class="stats" hidden>
+                    <div><dt>Classes</dt><dd id="stat-classes">0</dd></div>
+                    <div><dt>Downloading</dt><dd id="stat-active">0</dd></div>
+                    <div><dt>Finished</dt><dd id="stat-done">0</dd></div>
+                    <div><dt>Lessons saved</dt><dd id="stat-lessons">0</dd></div>
+                </dl>
+
+                <div id="banners"></div>
+
+                <section id="empty" class="empty" hidden>
+                    <img class="empty-mark" src="/logo.svg" alt="" width="48" height="48"/>
+                    <h2>Save a class to watch it offline</h2>
+                    <ol>
+                        <li><span class="step">1</span><div><strong>Sign in once.</strong> Export your Skillshare sign-in as a <code>cookies.txt</code> file and choose it here.
+                            <button id="empty-cookies" class="link" type="button">Choose cookies.txt</button></div></li>
+                        <li><span class="step">2</span><div><strong>Paste the address of a class</strong> in the box above.</div></li>
+                        <li><span class="step">3</span><div><strong>Tick the lessons</strong> you want and press Download.</div></li>
+                    </ol>
+                    <p class="muted">Classes are saved to <span id="empty-output" class="path"></span></p>
+                </section>
+
+                <div id="list-tools" class="list-tools" hidden>
+                    <label class="search">
+                        <i data-icon="magnifying-glass"></i>
+                        <input id="job-search" type="search" spellcheck="false" placeholder="Search by title or teacher" aria-label="Search the classes"/>
+                    </label>
+                    <div class="segmented chips" role="radiogroup" aria-label="Show">
+                        <label><input type="radio" name="job-filter" value="all" checked/><span>All <b id="count-all"></b></span></label>
+                        <label><input type="radio" name="job-filter" value="active"/><span>Downloading <b id="count-active"></b></span></label>
+                        <label><input type="radio" name="job-filter" value="done"/><span>Finished <b id="count-done"></b></span></label>
+                        <label><input type="radio" name="job-filter" value="problem"/><span>Failed or stopped <b id="count-problem"></b></span></label>
+                    </div>
+                    <label class="sort">
+                        <span>Sort</span>
+                        <select id="job-sort" aria-label="Sort the classes">
+                            <option value="added">Oldest first</option>
+                            <option value="newest">Newest first</option>
+                            <option value="title">Title</option>
+                            <option value="teacher">Teacher</option>
+                        </select>
+                    </label>
+                </div>
+
+                <section id="jobs" class="jobs"></section>
+                <p id="jobs-none" class="muted none" hidden>No class matches. <button id="jobs-reset" class="link" type="button">Show them all</button></p>
+            </section>
+
+            <!-- How much room the saved classes take -->
+            <section id="view-storage" class="view storage" aria-labelledby="storage-title" hidden>
+                <header class="top">
+                    <div>
+                        <h1 id="storage-title">Storage</h1>
+                        <p class="sub">How much room each saved class takes in <span id="storage-dir" class="path"></span></p>
+                    </div>
+                    <button id="storage-refresh" class="ghost" type="button"><i data-icon="arrow-clockwise"></i>Measure again</button>
+                </header>
+                <p id="storage-error" class="inline-error" role="alert" hidden></p>
+                <dl id="storage-stats" class="stats">
+                    <div><dt>Used by classes</dt><dd id="storage-total">…</dd></div>
+                    <div><dt>Classes</dt><dd id="storage-count">…</dd></div>
+                    <div><dt>Free on the drive</dt><dd id="storage-free">…</dd></div>
+                </dl>
+                <div id="storage-list" class="storage-list"></div>
+                <p id="storage-none" class="muted none" hidden>Nothing is saved in this folder yet.</p>
+            </section>
+
+            <!-- The classes saved on this computer -->
+            <section id="view-library" class="view library" aria-labelledby="library-title" hidden>
+                <header class="top">
+                    <div>
+                        <h1 id="library-title">Library</h1>
+                        <p class="sub">Everything you saved, ready to watch offline. Picks up where you left off.</p>
+                    </div>
+                    <label class="search">
+                        <i data-icon="magnifying-glass"></i>
+                        <input id="library-search" type="search" spellcheck="false" placeholder="Search" aria-label="Search the library"/>
+                    </label>
+                </header>
+                <p id="library-error" class="inline-error" role="alert" hidden></p>
+
+                <section id="library-continue" class="continue" hidden></section>
+
+                <section id="library-empty" class="empty" hidden>
+                    <img class="empty-mark" src="/logo.svg" alt="" width="48" height="48"/>
+                    <h2>Nothing to watch yet</h2>
+                    <p class="muted">Classes you download show up here, from <span id="library-path" class="path"></span></p>
+                    <p><button id="library-to-classes" class="primary" type="button">Add a class</button></p>
+                </section>
+                <p id="library-none" class="muted none" hidden>No class matches that search.</p>
+
+                <div id="library-grid" class="shelf"></div>
+            </section>
+
+            <!-- Watching one class -->
+            <section id="view-player" class="view player" aria-labelledby="player-title" hidden>
+                <header class="player-top">
+                    <button id="player-back" class="ghost back" type="button" title="Back to the library (Esc)"><i data-icon="arrow-left"></i>Library</button>
+                    <div class="player-tools">
+                        <button id="player-resources" class="ghost" type="button" title="Open the class resources folder" hidden><i data-icon="paperclip"></i>Resources</button>
+                        <button id="player-folder" class="ghost" type="button" title="Show the class folder in Explorer"><i data-icon="folder-open"></i>Folder</button>
+                    </div>
+                </header>
+
+                <div class="player-body">
+                    <div class="stage">
+                        <div class="screen">
+                            <video id="video" controls preload="metadata" playsinline></video>
+                            <p id="video-error" class="screen-error" hidden></p>
+                        </div>
+
+                        <div class="now-playing">
+                            <div class="now-text">
+                                <p id="now-kicker" class="kicker"></p>
+                                <h1 id="player-title"></h1>
+                                <p id="player-sub" class="muted"></p>
+                            </div>
+                            <div class="now-nav">
+                                <button id="prev" type="button" title="Previous lesson (P)" aria-label="Previous lesson"><i data-icon="skip-back"></i></button>
+                                <button id="next" class="primary" type="button" title="Next lesson (N)"><i data-icon="skip-forward"></i>Next lesson</button>
+                            </div>
+                        </div>
+
+                        <div class="controls">
+                            <div class="segmented speed" role="radiogroup" aria-label="Speed" title="Speed ([ and ] change it)">
+                                <label><input type="radio" name="speed" value="0.75"/><span>0.75×</span></label>
+                                <label><input type="radio" name="speed" value="1"/><span>1×</span></label>
+                                <label><input type="radio" name="speed" value="1.25"/><span>1.25×</span></label>
+                                <label><input type="radio" name="speed" value="1.5"/><span>1.5×</span></label>
+                                <label><input type="radio" name="speed" value="2"/><span>2×</span></label>
+                            </div>
+                            <label class="cc" title="Subtitles (C turns them on and off)">
+                                <i data-icon="closed-captioning"></i>
+                                <select id="subtitles" aria-label="Subtitles"></select>
+                            </label>
+                            <button id="mark" class="ghost" type="button"><i data-icon="check"></i><span>Mark as watched</span></button>
+                            <button id="full" class="ghost icon-only" type="button" title="Full screen (F)" aria-label="Full screen"><i data-icon="corners-out"></i></button>
+                        </div>
+                        <p class="keys"><kbd>Space</kbd> play or pause <kbd>←</kbd><kbd>→</kbd> 5 seconds <kbd>J</kbd><kbd>L</kbd> 10 seconds <kbd>F</kbd> full screen <kbd>C</kbd> subtitles <kbd>N</kbd> next</p>
+                    </div>
+
+                    <aside class="pane" aria-labelledby="pane-title">
+                        <header>
+                            <h2 id="pane-title">Lessons</h2>
+                            <span id="pane-count" class="muted"></span>
+                        </header>
+                        <div class="bar pane-bar"><i id="pane-bar"></i></div>
+                        <ol id="player-lessons" class="playlist"></ol>
+                    </aside>
+                </div>
+            </section>
+
+            <!-- Settings, a page of its own -->
+            <form id="settings" class="view settings" aria-labelledby="settings-title" hidden>
+                <header class="top">
+                    <div>
+                        <h1 id="settings-title">Settings</h1>
+                        <p class="sub">Changes are saved as you make them.</p>
+                    </div>
+                </header>
+
+                <section class="group">
+                    <div class="group-head">
+                        <h2>Sign-in</h2>
+                        <p>Your Skillshare sign-in, exported from the browser you use it in.</p>
+                    </div>
+                    <div class="group-body">
+                        <div class="field">
+                            <label for="s-cookies">cookies.txt</label>
+                            <div class="row">
+                                <input id="s-cookies" readonly placeholder="none chosen yet"/>
+                                <button id="pick-cookies" type="button">Choose…</button>
+                            </div>
+                            <p class="help">If downloads stop working, export it again and choose the new file.</p>
+                            <p id="s-signin-expiry" class="help status"></p>
+                        </div>
+                        <div class="field">
+                            <div class="test-row">
+                                <button id="test-signin" type="button">Test sign-in</button>
+                                <span id="signin-result" class="help status" role="status"></span>
+                            </div>
+                            <p class="help">Asks Skillshare for a video of a class in your list, the way a download does.</p>
+                        </div>
+                        <details id="signin-howto" class="howto">
+                            <summary>How to export cookies.txt</summary>
+                            <p>Sign in to skillshare.com in your browser first, in a normal window: a private window's cookies end when it closes.</p>
+                            <h3>Chrome or Edge</h3>
+                            <ol>
+                                <li>Install the extension “Get cookies.txt LOCALLY” from the Chrome Web Store. Edge can install it from there once “Allow extensions from other stores” is on.</li>
+                                <li>Open any page on skillshare.com, click the extension's icon, and press <b>Export</b>. It saves the cookies of the site you are on.</li>
+                                <li>Choose the saved file above.</li>
+                            </ol>
+                            <h3>Firefox</h3>
+                            <ol>
+                                <li>Install the add-on “cookies.txt” from Firefox Add-ons.</li>
+                                <li>Open any page on skillshare.com, click the add-on's icon, and pick <b>Current Site</b>.</li>
+                                <li>Choose the saved file above.</li>
+                            </ol>
+                            <p>The file signs in as you: keep it to yourself, and leave it out of bug reports. The app sends it to Skillshare only.</p>
+                        </details>
+                    </div>
+                </section>
+
+                <section class="group">
+                    <div class="group-head">
+                        <h2>Saving</h2>
+                        <p>Where classes go, and the program that puts each lesson together.</p>
+                    </div>
+                    <div class="group-body">
+                        <div class="field">
+                            <label for="s-output">Save classes in</label>
+                            <div class="row">
+                                <input id="s-output" readonly/>
+                                <button id="pick-output" type="button">Choose…</button>
+                            </div>
+                            <p class="help">Each class gets its own folder. Classes already in the list stay where they are.</p>
+                        </div>
+
+                        <div class="field">
+                            <label for="s-ffmpeg">ffmpeg.exe</label>
+                            <div class="row">
+                                <input id="s-ffmpeg" spellcheck="false" placeholder="looked for next to the app, then on PATH"/>
+                                <button id="pick-ffmpeg" type="button">Choose…</button>
+                                <button id="clear-ffmpeg" class="ghost" type="button" title="Look for ffmpeg next to the app and on PATH again">Auto</button>
+                            </div>
+                            <p class="help">Joins each lesson's sound and picture. <button id="ffmpeg-link" class="link" type="button">Where to get it</button></p>
+                            <p id="s-ffmpeg-status" class="help status"></p>
+                        </div>
+
+                        <label class="check">
+                            <input id="s-subtitles" type="checkbox"/>
+                            Save subtitles with the videos, when a class has them
+                        </label>
+                    </div>
+                </section>
+
+                <section class="group">
+                    <div class="group-head">
+                        <h2>Speed</h2>
+                        <p>More is faster until the connection or Skillshare says otherwise. 2 and 4 is a safe choice.</p>
+                    </div>
+                    <div class="group-body">
+                        <div class="numbers">
+                            <div class="field">
+                                <label for="s-videos">Videos at once</label>
+                                <input id="s-videos" type="number" min="1" max="8" step="1"/>
+                            </div>
+                            <div class="field">
+                                <label for="s-segments">Pieces per video</label>
+                                <input id="s-segments" type="number" min="1" max="16" step="1"/>
+                            </div>
+                            <div class="field">
+                                <label for="s-limit">Speed limit</label>
+                                <div class="unit">
+                                    <input id="s-limit" type="number" min="0" max="1000" step="0.5" placeholder="None"/>
+                                    <span>MB/s</span>
+                                </div>
+                            </div>
+                        </div>
+                        <p class="help">The speed limit is for all downloads together, so the rest of the house still gets some internet. Leave it empty for none.</p>
+                    </div>
+                </section>
+
+                <section class="group">
+                    <div class="group-head">
+                        <h2>Schedule</h2>
+                        <p>Download only at night, or whenever the connection is free. A class started at another time waits for these hours.</p>
+                    </div>
+                    <div class="group-body">
+                        <label class="check">
+                            <input id="s-schedule" type="checkbox"/>
+                            Download only between these hours
+                        </label>
+                        <div class="numbers schedule-times">
+                            <div class="field">
+                                <label for="s-schedule-start">From</label>
+                                <input id="s-schedule-start" type="time" step="60"/>
+                            </div>
+                            <div class="field">
+                                <label for="s-schedule-end">Until</label>
+                                <input id="s-schedule-end" type="time" step="60"/>
+                            </div>
+                        </div>
+                        <p class="help">A download still going when the hours end is paused, and carries on when they start again.</p>
+                    </div>
+                </section>
+
+                <section class="group">
+                    <div class="group-head">
+                        <h2>Appearance</h2>
+                        <p>Light, dark, or whatever Windows is set to.</p>
+                    </div>
+                    <div class="group-body">
+                        <div class="segmented" role="radiogroup" aria-label="Look">
+                            <label><input type="radio" name="theme" value=""/><span>System</span></label>
+                            <label><input type="radio" name="theme" value="light"/><span>Light</span></label>
+                            <label><input type="radio" name="theme" value="dark"/><span>Dark</span></label>
+                        </div>
+                    </div>
+                </section>
+
+                <section class="group">
+                    <div class="group-head">
+                        <h2>Window</h2>
+                        <p>Where the app is when you're not looking at it.</p>
+                    </div>
+                    <div class="group-body">
+                        <label class="check">
+                            <input id="s-notify" type="checkbox"/>
+                            Notify me when a class has finished downloading
+                        </label>
+                        <label class="check">
+                            <input id="s-tray" type="checkbox"/>
+                            Keep running when the window is closed while classes are downloading
+                        </label>
+                        <label class="check">
+                            <input id="s-autostart" type="checkbox"/>
+                            Start when I sign in to Windows, waiting in the tray
+                        </label>
+                        <p id="settings-error" class="inline-error" role="alert" hidden></p>
+                    </div>
+                </section>
+
+                <section class="group">
+                    <div class="group-head">
+                        <h2>Quit</h2>
+                        <p>Stops any download that is still on its way.</p>
+                    </div>
+                    <div class="group-body">
+                        <div><button id="quit" class="danger" type="button">Quit the app</button></div>
+                    </div>
+                </section>
+            </form>
         </div>
 
-        <div class="field">
-            <label for="s-ffmpeg">ffmpeg.exe</label>
-            <div class="row">
-                <input id="s-ffmpeg" spellcheck="false" placeholder="looked for next to the app, then on PATH"/>
-                <button id="pick-ffmpeg" class="ghost" type="button">Choose…</button>
-                <button id="clear-ffmpeg" class="ghost" type="button" title="Look for ffmpeg next to the app and on PATH again">Auto</button>
-            </div>
-            <p class="help">Joins each lesson's sound and picture. <button id="ffmpeg-link" class="link" type="button">Where to get it</button></p>
-            <p id="s-ffmpeg-status" class="help status"></p>
-        </div>
-
-        <div class="field numbers">
-            <div>
-                <label for="s-videos">Videos at once</label>
-                <input id="s-videos" type="number" min="1" max="8" step="1"/>
-            </div>
-            <div>
-                <label for="s-segments">Pieces per video</label>
-                <input id="s-segments" type="number" min="1" max="16" step="1"/>
-            </div>
-            <p class="help">More is faster until the connection or Skillshare says otherwise. 2 and 4 is a safe choice.</p>
-        </div>
-
-        <label class="check">
-            <input id="s-tray" type="checkbox"/>
-            Keep running when the window is closed while classes are downloading
-        </label>
-
-        <p id="settings-error" class="inline-error" role="alert" hidden></p>
-        <div class="settings-foot">
-            <button id="quit" class="ghost danger" type="button">Quit the app</button>
-            <button class="primary" type="submit">Done</button>
-        </div>
-    </form>
-</dialog>
+        <section id="log-panel" class="logpanel" hidden>
+            <header>
+                <h2>Activity log</h2>
+                <button id="log-folder" class="ghost small" type="button"><i data-icon="folder-open"></i>Open log folder</button>
+            </header>
+            <pre id="log" class="log" hidden></pre>
+        </section>
+    </div>
+</div>
 
 <script type="module" src="/src/main.js"></script>
 </body>

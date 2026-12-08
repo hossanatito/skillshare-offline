@@ -25,22 +25,28 @@ func (q *Queue) Saved() Saved {
 // Restore puts back the classes that were in the list when the app last ran.
 // What a class shows is what was known of it then; its details are read again
 // when it is started (see Job.restored). A class that was on its way comes
-// back as stopped, and a lesson that was downloading as one still to download:
-// nothing half-written is left behind, so it starts over. What is no class
-// this app can do anything with is left out.
+// back paused, and carries on from the pieces it kept when it is resumed; one
+// that waited for the download window waits again. What is no class this app
+// can do anything with is left out.
 func (q *Queue) Restore(saved Saved) error {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	if q.closed {
 		return ErrClosed
 	}
+	waiting := false
 	for _, v := range saved.Jobs {
 		classID, err := skillshare.ParseCourseURL(strings.TrimSpace(v.URL))
 		if err != nil || q.hasClass(classID) {
 			continue
 		}
 		q.nextID++
-		q.jobs = append(q.jobs, restoredJob(strconv.Itoa(q.nextID), v, classID))
+		j := restoredJob(strconv.Itoa(q.nextID), v, classID)
+		q.jobs = append(q.jobs, j)
+		waiting = waiting || j.State == JobQueued
+	}
+	if waiting {
+		q.startPump()
 	}
 	return nil
 }
@@ -68,15 +74,22 @@ func restoredJob(id string, v JobView, classID int) *Job {
 		restored:  true,
 	}
 	switch v.State {
-	case JobReady, JobDone, JobCancelled:
+	case JobReady, JobDone, JobCancelled, JobPaused:
+	case JobQueued:
+		if v.Waiting {
+			j.startNow = v.StartNow
+		} else {
+			j.State = JobPaused
+		}
 	case JobFailed:
 		j.Error = v.Error
 	case JobLoading:
 		// Nothing was known of the class when the app closed. The window
 		// offers to read a class' details again for one that failed.
 		j.State, j.Error = JobFailed, "the app was closed before the class' details were read"
-	case JobQueued, JobRunning:
-		j.State = JobCancelled
+	case JobRunning:
+		// The app stopped without pausing it: a crash, or Windows ending.
+		j.State = JobPaused
 	default:
 		j.State = JobFailed
 	}
@@ -102,6 +115,7 @@ func restoredJob(id string, v JobView, classID int) *Job {
 		})
 		j.Lessons[i] = Lesson{
 			Selected: kept.Selected, State: settled(kept.State), Error: kept.Error, Resolution: kept.Resolution, BytesTotal: -1,
+			New: kept.New,
 		}
 	}
 	j.Class = c
@@ -131,15 +145,19 @@ func (q *Queue) Clear() error {
 	q.mu.Lock()
 	kept := q.jobs[:0]
 	busy := false
+	var discard []string
 	for _, j := range q.jobs {
-		if j.State == JobQueued || j.State == JobRunning {
+		if j.State == JobQueued || j.State == JobRunning || j.checking {
 			kept = append(kept, j)
 			busy = true
+		} else if j.State == JobPaused {
+			discard = append(discard, j.dir())
 		}
 	}
 	cleared := len(kept) < len(q.jobs)
 	q.jobs = kept
 	q.mu.Unlock()
+	discardPieces(discard)
 
 	if cleared {
 		q.changed()

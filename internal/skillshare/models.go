@@ -70,6 +70,8 @@ func (c *ClassData) GetSessions() []Session {
 type Lesson struct {
 	Title    string
 	Duration string // the video's length, as Skillshare formats it
+	// Seconds is the video's length in seconds, or 0 when Skillshare doesn't say.
+	Seconds int
 	// StreamURL links to the stream endpoint that returns the HLS manifest URL.
 	StreamURL string
 }
@@ -84,6 +86,7 @@ func (c *ClassData) ToLessons() []Lesson {
 		lessons = append(lessons, Lesson{
 			Title:     s.Title,
 			Duration:  s.VideoDuration,
+			Seconds:   s.VideoDurationSeconds,
 			StreamURL: s.Links.Stream.Href,
 		})
 	}

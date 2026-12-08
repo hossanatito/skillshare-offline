@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"github.com/hossanatito/skillshare-offline/internal/cloudflare"
 	"os"
 	"path/filepath"
 	"strings"
@@ -322,8 +323,10 @@ func TestRunNoResources(t *testing.T) {
 		t.Errorf("result = %+v, err = %v; want the missing guide counted as a failure", res, err)
 	}
 	entries, _ := os.ReadDir(class.Dir)
-	if len(entries) != 0 {
-		t.Errorf("class folder is not empty: %v", entries)
+	for _, e := range entries {
+		if e.Name() != InfoFile {
+			t.Errorf("class folder holds %s; only %s was expected", e.Name(), InfoFile)
+		}
 	}
 }
 
@@ -352,4 +355,56 @@ func resourceStateName(s ResourceState) string {
 		return "done"
 	}
 	return "failed"
+}
+
+// TestRunPausedKeepsPieces: a run paused halfway through a lesson keeps what
+// it downloaded of it; the next run gets only the rest, and DiscardPieces
+// removes what a paused run kept.
+func TestRunPausedKeepsPieces(t *testing.T) {
+	fake := newFakeSkillshare(t)
+	client := fake.use(t)
+	want := fake.addVideo("3", 4)
+	arrived := fake.block(segmentPath("3", 2))
+	class := loadedClass(t, fake, client)
+
+	ctx, cancel := context.WithCancelCause(context.Background())
+	defer cancel(nil)
+	go func() {
+		<-arrived
+		cancel(cloudflare.ErrPaused)
+	}()
+	o := videoOptions(3)
+	o.SkipResources = true
+	o.ParallelSegments = 1
+	if _, err := class.Run(ctx, client, o, &recordingReporter{t: t}); !errors.Is(err, context.Canceled) {
+		t.Fatalf("err = %v, want context.Canceled", err)
+	}
+	kept := filepath.Join(class.Dir, ".segments_03. Washes.mp4")
+	if _, err := os.Stat(kept); err != nil {
+		t.Fatalf("the paused lesson kept nothing: %v", err)
+	}
+
+	fake.mu.Lock()
+	delete(fake.blocked, segmentPath("3", 2))
+	fake.requests = nil
+	fake.mu.Unlock()
+	if _, err := class.Run(context.Background(), client, o, &recordingReporter{t: t}); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := os.ReadFile(filepath.Join(class.Dir, "03. Washes.mp4")); string(got) != want {
+		t.Errorf("video = %q, want %q", got, want)
+	}
+	if fake.requested(segmentPath("3", 0)) || fake.requested(segmentPath("3", 1)) {
+		t.Error("pieces the paused run had were downloaded again")
+	}
+	assertNoLeftovers(t, class.Dir)
+
+	os.MkdirAll(filepath.Join(class.Dir, ".segments_01. Welcome.mp4"), 0o755)
+	if err := DiscardPieces(class.Dir); err != nil {
+		t.Fatal(err)
+	}
+	assertNoLeftovers(t, class.Dir)
+	if err := DiscardPieces(filepath.Join(class.Dir, "nope")); err != nil {
+		t.Errorf("a missing folder: %v", err)
+	}
 }

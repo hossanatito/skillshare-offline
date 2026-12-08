@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/hossanatito/skillshare-offline/internal/cloudflare"
 	"github.com/hossanatito/skillshare-offline/internal/skillshare"
@@ -26,6 +27,41 @@ func LoadCookies(path string) (string, error) {
 	return cookies, nil
 }
 
+// SignInSoon is how long before the sign-in of a cookies file runs out that
+// SignInWarning starts to say so.
+const SignInSoon = 5 * 24 * time.Hour
+
+// ReadSignInExpiry reads when the sign-in of a cookies file runs out, going
+// by the dates in it. Nothing is known of a file that can't be read.
+func ReadSignInExpiry(path string) skillshare.SignInExpiry {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return skillshare.SignInExpiry{}
+	}
+	return skillshare.ReadSignInExpiry(string(data))
+}
+
+// SignInWarning says, at now, whether the sign-in of a cookies file has
+// run out or soon will, going by the dates in the file; "" when it hasn't
+// or the file doesn't say. The dates are the browser's, so this is a
+// warning, not a verdict: only Skillshare knows for sure.
+func SignInWarning(path string, now time.Time) string {
+	e := ReadSignInExpiry(path)
+	name := filepath.Base(path)
+	switch {
+	case e.Expired(now):
+		return fmt.Sprintf("the sign-in in %s ran out on %s; export it again while signed in to Skillshare", name, e.Expires.Local().Format("2 January 2006"))
+	case e.ExpiresWithin(now, SignInSoon):
+		days := int(e.Expires.Sub(now).Hours()/24) + 1
+		when := fmt.Sprintf("in %d days", days)
+		if days == 1 {
+			when = "within a day"
+		}
+		return fmt.Sprintf("the sign-in in %s runs out %s, on %s; export it again soon", name, when, e.Expires.Local().Format("2 January 2006"))
+	}
+	return ""
+}
+
 // Class is a class loaded from Skillshare, ready to be inspected or
 // downloaded.
 type Class struct {
@@ -40,6 +76,8 @@ type Class struct {
 
 	courseURL string // the class page
 	webURL    string // where Skillshare keeps the project guide
+	imageURL  string // the class' cover picture
+	thumbURL  string // a smaller one, for the list of classes
 }
 
 // Lesson is one video of a class.
@@ -50,6 +88,8 @@ type Lesson struct {
 	Title  string
 	// Duration is the video's length, as Skillshare formats it.
 	Duration string
+	// Seconds is the video's length in seconds, or 0 when unknown.
+	Seconds  int
 	HasVideo bool
 	// File is the name the video is saved under, e.g. "01. Introduction.mp4".
 	File string
@@ -84,12 +124,15 @@ func LoadClass(ctx context.Context, client *skillshare.Client, courseURL, output
 		Dir:       ClassDir(outputDir, classID, classData.Title),
 		courseURL: courseURL,
 		webURL:    classData.WebURL,
+		imageURL:  firstNonEmpty(classData.ImageHuge, classData.ImageThumbnail, classData.ImageSmall),
+		thumbURL:  firstNonEmpty(classData.ImageThumbnail, classData.ImageSmall, classData.ImageHuge),
 	}
 	for i, l := range classData.ToLessons() {
 		lesson := Lesson{
 			Number:    i + 1,
 			Title:     l.Title,
 			Duration:  l.Duration,
+			Seconds:   l.Seconds,
 			HasVideo:  l.StreamURL != "",
 			streamURL: l.StreamURL,
 			File:      videoFilename(i+1, cloudflare.SafeFilename(l.Title)),
@@ -147,4 +190,13 @@ func FormatQualities(q *Qualities) string {
 	}
 	b.WriteString("Pass one with --quality, e.g. --quality 720p. Other lessons usually offer the same.\n")
 	return b.String()
+}
+
+func firstNonEmpty(values ...string) string {
+	for _, v := range values {
+		if v != "" {
+			return v
+		}
+	}
+	return ""
 }

@@ -38,8 +38,14 @@ type State struct {
 	Ffmpeg string `json:"ffmpeg"`
 	// These say what is wrong, or are empty when all is well.
 	CookiesProblem string           `json:"cookiesProblem"` // the cookies file can't sign requests in
+	SignInWarning  string           `json:"signInWarning"`  // the sign-in in the cookies file ran out, or soon will
 	SettingsFile   string           `json:"settingsFile"`   // the settings file couldn't be read; the defaults are in use
 	Update         *desktop.Release `json:"update"`         // a newer version is out
+	// SignInExpires is the day the sign-in in the cookies file runs out, as
+	// "20 January 2027", or "" when the file doesn't say.
+	SignInExpires string `json:"signInExpires"`
+	// Covers are the addresses of the classes' pictures, by job ID.
+	Covers map[string]string `json:"covers"`
 }
 
 // State returns everything the window shows. The page asks for it when it
@@ -62,9 +68,15 @@ func (s *Service) snapshot() State {
 	if st.CookieFile != "" {
 		if _, err := app.LoadCookies(st.CookieFile); err != nil {
 			state.CookiesProblem = err.Error()
+		} else {
+			state.SignInWarning = app.SignInWarning(st.CookieFile, time.Now())
+			if e := app.ReadSignInExpiry(st.CookieFile); e.Known {
+				state.SignInExpires = e.Expires.Local().Format("2 January 2006")
+			}
 		}
 	}
 	state.Jobs = s.queue.Views()
+	state.Covers = covers(state.Jobs)
 	state.Busy = s.queue.Busy()
 	return state
 }

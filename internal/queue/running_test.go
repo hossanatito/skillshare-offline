@@ -349,8 +349,9 @@ func TestShutdownWaitsForTheDownloadToStop(t *testing.T) {
 	default:
 		t.Fatal("Shutdown returned before the run did")
 	}
-	if got := states(h.q.Views()); !slices.Equal(got, []JobState{JobCancelled, JobCancelled}) {
-		t.Errorf("states = %v, want [cancelled cancelled]", got)
+	// Both are paused, so that the next start can carry on from them.
+	if got := states(h.q.Views()); !slices.Equal(got, []JobState{JobPaused, JobPaused}) {
+		t.Errorf("states = %v, want [paused paused]", got)
 	}
 	if got := classIDs(h.runList()); !slices.Equal(got, []int{42}) {
 		t.Errorf("runs were for classes %v, want only [42]", got)
@@ -394,11 +395,11 @@ func TestShutdownGivesUpWhenTheDownloadDoesNotStopInTime(t *testing.T) {
 	if err := h.q.Shutdown(ctx); !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("Shutdown gave %v, want %v", err, context.DeadlineExceeded)
 	}
-	// The run is still going, and ends as cancelled once it has.
+	// The run is still going, and ends as paused once it has.
 	if !h.q.Busy() {
 		t.Error("the run is still going, so the queue is busy")
 	}
-	h.waitForStates(JobCancelled)
+	h.waitForStates(JobPaused)
 }
 
 func TestProgressReportsBytesSpeedAndTimeLeft(t *testing.T) {

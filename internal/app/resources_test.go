@@ -24,7 +24,7 @@ func TestDownloadFileSuccess(t *testing.T) {
 	defer srv.Close()
 
 	out := filepath.Join(t.TempDir(), "res.zip")
-	if err := downloadFile(context.Background(), srv.URL, out, ""); err != nil {
+	if err := downloadFile(context.Background(), srv.URL, out, "", nil); err != nil {
 		t.Fatal(err)
 	}
 	if b, _ := os.ReadFile(out); string(b) != "zip-bytes" {
@@ -38,7 +38,7 @@ func TestDownloadFileHTTPErrorLeavesNothing(t *testing.T) {
 	defer srv.Close()
 
 	out := filepath.Join(t.TempDir(), "res.zip")
-	if err := downloadFile(context.Background(), srv.URL, out, ""); err == nil {
+	if err := downloadFile(context.Background(), srv.URL, out, "", nil); err == nil {
 		t.Fatal("expected error")
 	}
 	assertNotExist(t, out)
@@ -55,7 +55,7 @@ func TestDownloadFileTruncatedLeavesNothing(t *testing.T) {
 	defer srv.Close()
 
 	out := filepath.Join(t.TempDir(), "res.zip")
-	if err := downloadFile(context.Background(), srv.URL, out, ""); err == nil {
+	if err := downloadFile(context.Background(), srv.URL, out, "", nil); err == nil {
 		t.Fatal("expected error for truncated body")
 	}
 	assertNotExist(t, out)
@@ -82,7 +82,7 @@ func TestDownloadFileStalled(t *testing.T) {
 
 	out := filepath.Join(t.TempDir(), "res.zip")
 	start := time.Now()
-	err := downloadFile(context.Background(), srv.URL, out, "")
+	err := downloadFile(context.Background(), srv.URL, out, "", nil)
 	if err == nil || !strings.Contains(err.Error(), "stalled") {
 		t.Fatalf("err = %v, want a stall error", err)
 	}
@@ -104,7 +104,7 @@ func TestDownloadFileCancelled(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
 	defer cancel()
 	out := filepath.Join(t.TempDir(), "res.zip")
-	if err := downloadFile(ctx, srv.URL, out, ""); err == nil {
+	if err := downloadFile(ctx, srv.URL, out, "", nil); err == nil {
 		t.Fatal("expected error")
 	}
 	assertNotExist(t, out)
@@ -148,7 +148,7 @@ func TestDownloadFileCookieOnlyToSkillshare(t *testing.T) {
 	dir := t.TempDir()
 	dl := func(url, name string) {
 		t.Helper()
-		if err := downloadFile(context.Background(), url, filepath.Join(dir, name), "session=secret"); err != nil {
+		if err := downloadFile(context.Background(), url, filepath.Join(dir, name), "session=secret", nil); err != nil {
 			t.Fatalf("%s: %v", url, err)
 		}
 	}
@@ -179,7 +179,7 @@ func TestDownloadFileErrorRedacted(t *testing.T) {
 	addr := ln.Addr().String()
 	ln.Close() // nothing listens now, so the request fails
 
-	err = downloadFile(context.Background(), "http://"+addr+"/f.zip?X-Amz-Signature=topsecret", filepath.Join(t.TempDir(), "f.zip"), "")
+	err = downloadFile(context.Background(), "http://"+addr+"/f.zip?X-Amz-Signature=topsecret", filepath.Join(t.TempDir(), "f.zip"), "", nil)
 	if err == nil {
 		t.Fatal("expected an error")
 	}

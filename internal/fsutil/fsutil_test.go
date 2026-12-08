@@ -132,3 +132,13 @@ func TestIdleTimeoutReaderSteadyDataNotCancelled(t *testing.T) {
 		t.Error("cancelled although data kept arriving")
 	}
 }
+
+func TestFreeSpace(t *testing.T) {
+	free, err := FreeSpace(t.TempDir())
+	if err != nil || free == 0 {
+		t.Errorf("FreeSpace = %d, %v", free, err)
+	}
+	if _, err := FreeSpace(filepath.Join(t.TempDir(), "missing")); err == nil {
+		t.Error("FreeSpace of a missing folder gave no error")
+	}
+}

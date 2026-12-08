@@ -26,7 +26,8 @@ func TestLoadMissingFileGivesDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatalf("a missing settings file should not be an error: %v", err)
 	}
-	if s.CookieFile != "" || s.ParallelVideos != 2 || s.ParallelSegments != 4 || !s.CloseToTray {
+	if s.CookieFile != "" || s.ParallelVideos != 2 || s.ParallelSegments != 4 || !s.CloseToTray ||
+		!s.Notify || s.Theme != ThemeSystem || s.StartWithWindows {
 		t.Errorf("defaults = %+v", s)
 	}
 }
@@ -181,6 +182,12 @@ func TestValidate(t *testing.T) {
 		"too many pieces":    func(s *Settings) { s.ParallelSegments = 17 },
 		"no pieces":          func(s *Settings) { s.ParallelSegments = -1 },
 		"impossible quality": func(s *Settings) { s.DefaultQuality = "hd" },
+		"unknown look":       func(s *Settings) { s.Theme = "sepia" },
+		"crawling limit":     func(s *Settings) { s.SpeedLimit = 1000 },
+		"negative limit":     func(s *Settings) { s.SpeedLimit = -1 },
+		"no start time":      func(s *Settings) { s.Schedule, s.ScheduleStart = true, "" },
+		"bad end time":       func(s *Settings) { s.Schedule, s.ScheduleEnd = true, "25:00" },
+		"empty window":       func(s *Settings) { s.Schedule, s.ScheduleEnd = true, s.ScheduleStart },
 	}
 	for name, change := range bad {
 		s := Default()
@@ -191,8 +198,64 @@ func TestValidate(t *testing.T) {
 	}
 
 	s := Default()
+	s.SpeedLimit, s.Schedule = 2<<20, true
+	if err := s.Validate(); err != nil {
+		t.Errorf("a limit and a schedule should be accepted: %v", err)
+	}
+	if w := s.Window(); w == nil || w.String() != "01:00 to 07:00" {
+		t.Errorf("Window() = %v, want 01:00 to 07:00", w)
+	}
+	s.Schedule = false
+	if w := s.Window(); w != nil {
+		t.Errorf("Window() with no schedule = %v, want nil", w)
+	}
+
+	s = Default()
 	s.DefaultQuality = "1080p"
 	if err := s.Validate(); err != nil {
 		t.Errorf("1080p should be accepted: %v", err)
+	}
+	for _, theme := range []string{ThemeSystem, ThemeLight, ThemeDark} {
+		s := Default()
+		s.Theme = theme
+		if err := s.Validate(); err != nil {
+			t.Errorf("look %q should be accepted: %v", theme, err)
+		}
+	}
+}
+
+// TestNotifyStaysOnForAnOlderFile: a settings file written before there were
+// notifications doesn't mention them, and they are on.
+func TestNotifyStaysOnForAnOlderFile(t *testing.T) {
+	dir := useTempDir(t)
+	path := filepath.Join(dir, "skillshare-offline", "settings.json")
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(`{"parallelVideos": 3, "parallelSegments": 4, "closeToTray": false}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got.Subtitles {
+		t.Error("subtitles are off for an older file; want on")
+	}
+	if !got.Notify || got.Theme != ThemeSystem || got.StartWithWindows {
+		t.Errorf("notify %v, theme %q, start with Windows %v; want on, the system's, off", got.Notify, got.Theme, got.StartWithWindows)
+	}
+
+	// Turned off, it stays off.
+	got.Notify = false
+	if err := got.Save(); err != nil {
+		t.Fatal(err)
+	}
+	again, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again.Notify {
+		t.Error("notifications turned off came back on")
 	}
 }

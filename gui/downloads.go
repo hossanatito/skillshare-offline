@@ -31,7 +31,8 @@ func (s *Service) newQueue() *queue.Queue {
 			s.dirty.Store(true)
 			s.historyDirty.Store(true)
 		},
-		Log: s.logLine,
+		Log:      s.logLine,
+		Finished: s.finished,
 	})
 }
 
@@ -46,6 +47,7 @@ func (s *Service) defaults() queue.Defaults {
 		FFmpeg:           s.ffmpeg(),
 		ParallelVideos:   s.settings.ParallelVideos,
 		ParallelSegments: s.settings.ParallelSegments,
+		SkipSubtitles:    !s.settings.Subtitles,
 	}
 }
 
@@ -85,6 +87,8 @@ func (s *Service) loadClass(ctx context.Context, courseURL, outputDir string) (*
 		return nil, nil, redact.Error(fmt.Errorf("failed to fetch class data: %w", err))
 	}
 
+	s.saveThumbnail(class)
+
 	s.mu.Lock()
 	ffmpeg := s.ffmpeg()
 	s.mu.Unlock()
@@ -116,6 +120,7 @@ func (s *Service) runClass(ctx context.Context, class *app.Class, o app.Options,
 		return app.Result{}, redact.Error(err)
 	}
 	o.Cookies = cookies
+	o.Limiter = s.limiter
 
 	if err := class.Prepare(); err != nil {
 		return app.Result{}, redact.Error(fmt.Errorf("failed to create course directory: %w", err))

@@ -97,8 +97,8 @@ func TestPage(t *testing.T) {
 		// A class whose lessons can be ticked also offers to tick them all.
 		const ticks = "Tick all|Untick all"
 		for i, want := range []string{
-			"Download 3 lessons|Remove|" + ticks, "Cancel|Open folder", "Download 1 more lesson|Open folder|Remove|" + ticks,
-			"Download 2 lessons|Open folder|Remove|" + ticks, "Cancel", "Remove", "Try again|Remove",
+			"Download 3 lessons|Watch|Remove|" + ticks, "Pause|Cancel|Watch|Open folder", "Retry 1 failed lesson|Watch|Open folder|New lessons?|Remove|" + ticks,
+			"Download 2 lessons|Watch|Open folder|New lessons?|Remove|" + ticks, "Pause|Cancel", "Remove", "Try again|Remove",
 		} {
 			if i >= len(buttons) {
 				t.Fatalf("card %d is missing; there are %d", i+1, len(buttons))
@@ -198,7 +198,7 @@ func TestPage(t *testing.T) {
 		st.Jobs[1].Cancelling = true
 		u.show(t, st, `text(button(card(2), "cancel")) === "Stopping…"`)
 		got := u.object(t, `return {buttons: labels(card(2)), pill: text(q(".pill", card(2)))}`)
-		u.want(t, got, "buttons", []any{"Stopping… (off)", "Open folder"}, "pill", "Downloading")
+		u.want(t, got, "buttons", []any{"Pause (off)", "Stopping… (off)", "Watch", "Open folder"}, "pill", "Downloading")
 		u.scroll(t, 3)
 		u.shoot(t, "05-finished-and-stopped")
 	})
@@ -233,14 +233,14 @@ func TestPage(t *testing.T) {
 		got := u.object(t, `
 			q("#settings-open").click();
 			await settle();
-			return {open: q("#settings").open, videos: q("#s-videos").value, segments: q("#s-segments").value,
+			return {open: !q("#settings").hidden, videos: q("#s-videos").value, segments: q("#s-segments").value,
 				output: q("#s-output").value, cookies: q("#s-cookies").value,
 				ffmpeg: text(q("#s-ffmpeg-status")), tray: q("#s-tray").checked}`)
 		u.want(t, got, "open", true, "videos", "2", "segments", "4", "tray", true)
 		u.want(t, got, "output", u.svc.settings.OutputDir, "cookies", u.svc.settings.CookieFile,
 			"ffmpeg", `Found: C:\tools\ffmpeg.exe`)
 		u.shoot(t, "07-settings")
-		u.object(t, `q("#settings").close(); return {}`)
+		u.object(t, `q("#nav-classes").click(); return {}`)
 	})
 
 	t.Run("what comes from outside stays text", func(t *testing.T) {
@@ -250,7 +250,7 @@ func TestPage(t *testing.T) {
 		st.Jobs[0].Teacher = `<script>window.__pwned=2</script>`
 		u.show(t, st, `qa(".lesson-title", card(1))[0].textContent.includes("img src=x")`)
 		got := u.object(t, `return {
-			images: qa("#jobs img").length, scripts: qa("#jobs script").length, pwned: window.__pwned || 0,
+			images: qa("#jobs .lessons img, #jobs .meta img, #jobs h2 img").length, scripts: qa("#jobs script").length, pwned: window.__pwned || 0,
 			shown: qa(".lesson-title", card(1))[0].textContent.slice(4),
 			teacher: text(q(".meta", card(1)))}`)
 		u.want(t, got, "images", float64(0), "scripts", float64(0), "pwned", float64(0), "shown", hostile)
@@ -736,8 +736,18 @@ func registerAppMethodIDs() {
 	application.RegisterBindingMethodID((*Service).Version, id("Version"))
 	application.RegisterBindingMethodID((*Service).State, id("State"))
 	application.RegisterBindingMethodID((*Service).Add, id("Add"))
+	application.RegisterBindingMethodID((*Service).AddMany, id("AddMany"))
+	application.RegisterBindingMethodID((*Service).CheckNew, id("CheckNew"))
+	application.RegisterBindingMethodID((*Service).CheckAll, id("CheckAll"))
+	application.RegisterBindingMethodID((*Service).TestSignIn, id("TestSignIn"))
+	application.RegisterBindingMethodID((*Service).Storage, id("Storage"))
+	application.RegisterBindingMethodID((*Service).DeleteClassFiles, id("DeleteClassFiles"))
 	application.RegisterBindingMethodID((*Service).Configure, id("Configure"))
 	application.RegisterBindingMethodID((*Service).Start, id("Start"))
+	application.RegisterBindingMethodID((*Service).StartNow, id("StartNow"))
+	application.RegisterBindingMethodID((*Service).Pause, id("Pause"))
+	application.RegisterBindingMethodID((*Service).PauseAll, id("PauseAll"))
+	application.RegisterBindingMethodID((*Service).ResumeAll, id("ResumeAll"))
 	application.RegisterBindingMethodID((*Service).Cancel, id("Cancel"))
 	application.RegisterBindingMethodID((*Service).Remove, id("Remove"))
 	application.RegisterBindingMethodID((*Service).ClearHistory, id("ClearHistory"))

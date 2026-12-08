@@ -8,7 +8,10 @@ package main
 import (
 	"embed"
 	"log"
+	"os"
+	"slices"
 
+	"github.com/hossanatito/skillshare-offline/internal/library"
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
 )
@@ -43,14 +46,26 @@ func main() {
 	log.Printf("Skillshare Offline %s is starting", version)
 
 	svc := newService()
+	svc.notes = newNotifier()
+	// Started by Windows at sign-in: the app waits in the tray.
+	hidden := slices.Contains(os.Args[1:], minimizedFlag)
+	if svc.settings.StartWithWindows {
+		// The app may have moved since it was added; Windows should find it.
+		if err := setStartWithWindows(true); err != nil {
+			log.Printf("Could not renew starting with Windows: %v", err)
+		}
+	}
 	app := application.New(application.Options{
 		Name:        "Skillshare Offline",
 		Description: "Skillshare Offline Downloader",
 		Services: []application.Service{
 			application.NewService(svc),
+			application.NewService(svc.notes),
 		},
 		Assets: application.AssetOptions{
-			Handler: application.AssetFileServerFS(assets),
+			// The library's player loads saved videos from /media/; the
+			// handler only serves files of class folders in the output folder.
+			Handler: library.CoverHandler(svc.coverFile, library.Handler(svc.outputDir, application.AssetFileServerFS(assets))),
 		},
 		SingleInstance: &application.SingleInstanceOptions{
 			UniqueID: singleInstanceID,
@@ -63,14 +78,16 @@ func main() {
 
 	window := app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title:     "Skillshare Offline",
-		Width:     1040,
-		Height:    720,
+		Width:     1180,
+		Height:    780,
 		MinWidth:  860,
 		MinHeight: 560,
 		URL:       "/",
+		Hidden:    hidden,
 	})
 	svc.attach(app, window)
-	newTray(app, svc)
+	svc.notes.onClick(svc.reveal)
+	tray := newTray(app, svc)
 
 	// With classes on their way, closing the window hides it to the tray.
 	window.RegisterHook(events.Common.WindowClosing, func(event *application.WindowEvent) {
@@ -95,28 +112,11 @@ func main() {
 		log.Print("Closed")
 	})
 	go svc.publish(stopped)
+	go tray.follow(svc, stopped)
 	go svc.checkForUpdate(stopped)
 	go svc.keepHistory(stopped)
 
 	if err := app.Run(); err != nil {
 		log.Fatalf("Could not start: %v", err)
 	}
-}
-
-// newTray puts the app in the notification area, where it carries on when the
-// window is closed: a click opens the window, and the menu stops everything
-// or quits.
-func newTray(app *application.App, svc *Service) *application.SystemTray {
-	tray := app.SystemTray.New()
-	tray.SetIcon(icon)
-	tray.SetTooltip("Skillshare Offline")
-	menu := app.NewMenu()
-	menu.Add("Open Skillshare Offline").OnClick(func(*application.Context) { svc.showWindow() })
-	menu.AddSeparator()
-	menu.Add("Stop all downloads").OnClick(func(*application.Context) { svc.queue.CancelAll() })
-	menu.AddSeparator()
-	menu.Add("Quit").OnClick(func(*application.Context) { svc.Quit() })
-	tray.SetMenu(menu)
-	tray.OnClick(svc.showWindow)
-	return tray
 }

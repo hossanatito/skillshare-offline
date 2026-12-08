@@ -98,6 +98,8 @@ Run `./skillshare-dl help` to list commands.
 | `--list-qualities` |       | List the qualities the class offers, then exit              | `false`         |
 | `--skip-videos`    |       | Skip video downloads (resources only)                       | `false`         |
 | `--skip-resources` |       | Skip class resources/attachments                            | `false`         |
+| `--limit-rate`     |       | Most download speed, all downloads together: `2M`, `500K`   | No limit        |
+| `--skip-subtitles` |       | Skip the subtitles saved next to each video                 | `false`         |
 | `--parallel-videos`   |  | Videos downloaded at once (1–8)                          | `2`             |
 | `--parallel-segments` |  | Pieces of each video downloaded at once (1–16)           | `4`             |
 | `--verbose`        | `-v`  | Enable debug logging                                        | `false`         |
@@ -112,11 +114,17 @@ Lessons are numbered in class order (by the lesson rank Skillshare provides). Ti
 downloads/
 └── [123456] Class Title/
     ├── 01. Introduction.mp4
+    ├── 01. Introduction.vtt   subtitles, when the class has them
     ├── 02. ....mp4
+    ├── playlist.m3u8          the videos in order, for any media player
+    ├── class.json             title, teacher and lessons, for the app's library
+    ├── cover.jpg              the class picture
     └── resources/
         ├── Project_Instructions.html
         └── attachment.zip
 ```
+
+A class with subtitles in several languages gets one file per language, such as `01. Introduction.en.vtt`.
 
 ## Windows desktop app
 
@@ -130,7 +138,15 @@ Classes go to `Videos\Skillshare` in your home folder unless you choose another 
 
 **ffmpeg** is needed to save videos, and it isn't part of the zip. Download it from [ffmpeg.org](https://ffmpeg.org/download.html), unpack it, and either put `ffmpeg.exe` next to `skillshare-dl-gui.exe` or choose it in the settings. Until then the app says so at the top of its window and saves only the resources of a class.
 
-**Closing the window** while classes are downloading hides it; the app carries on in the notification area next to the clock, where a click opens the window again and its menu stops everything or quits. Starting the app a second time opens the window of the one that is running. With nothing downloading, closing the window quits. Both can be changed in the settings.
+**Closing the window** while classes are downloading hides it; the app carries on in the notification area next to the clock, where a click opens the window again and its menu pauses, resumes or stops everything, or quits. Starting the app a second time opens the window of the one that is running. With nothing downloading, closing the window quits. Both can be changed in the settings.
+
+**Pause** a class to carry on later from where it stopped, even halfway through a lesson and after quitting the app; **Pause all** and **Resume all** are at the top of the list and in the tray menu. In the settings you can cap the **download speed** for all downloads together, and set **download hours** (say 01:00 to 07:00): a class started at another time waits for them, unless you press **Start now anyway**, and one still going when they end is paused until they start again.
+
+With the window closed, the app's **tray icon** says what is going on, when you hover over it and on the first line of its menu ("Downloading 2 classes, 1.2 MB/s"). The menu opens the window, the library or the download folder, adds the class or teacher's profile whose address you copied, and pauses, resumes or stops everything; what can't be done right now is greyed out, and **Start waiting downloads now** appears while classes wait for the download hours.
+
+**Paste several addresses at once**, one per line or however they come, and each becomes a class; a line under the box says which weren't added and why. **Paste a teacher's profile** (`skillshare.com/en/user/<name>`) to see all the classes on it, tick the ones you want and add them in one go; those already in your list are marked. **Check for new lessons**, at the top of the list or on a class, reads finished classes again and ticks only the lessons added since you saved them. In the settings, **Test sign-in** asks Skillshare whether your `cookies.txt` still works, a guide there shows how to export it from Chrome, Edge or Firefox, and the app warns a few days before the sign-in in the file runs out.
+
+A long list has a **search box, filters and a sort** above it, and each class shows its picture. The **Storage** page shows how much room each saved class takes and what is left on the drive, and can delete a class's files.
 
 Other things worth knowing:
 
@@ -142,7 +158,7 @@ Other things worth knowing:
 
 ## Troubleshooting
 
-- **403 Forbidden / Authentication Failed**: Your `cookies.txt` might be expired or invalid. Refresh the skillshare page and export fresh cookies.
+- **403 Forbidden / Authentication Failed**: Your `cookies.txt` might be expired or invalid. Refresh the skillshare page and export fresh cookies. The tool warns when the dates in the file say the sign-in has run out or soon will.
 - **`unknown command` / `no such command "--url"`**: You left out the `download` subcommand. Use `skillshare-dl download --url ...`.
 - **ffmpeg not found**: Ensure `ffmpeg` is installed and available in your system terminal.
 - **TLS Handshake Error**: If you see networking errors, ensure you are not blocking Cloudflare domains. The tool uses a Firefox fingerprint to blend in.

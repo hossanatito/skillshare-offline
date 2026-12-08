@@ -94,6 +94,20 @@ func (t *tracker) read(n int) {
 	t.emit(false)
 }
 
+// kept counts a piece of n bytes that an earlier, paused run downloaded.
+func (t *tracker) kept(n int64) {
+	if t == nil {
+		return
+	}
+	t.mu.Lock()
+	t.knownBytes += n
+	t.knownCount++
+	t.bytes += n
+	t.done++
+	t.mu.Unlock()
+	t.emit(false)
+}
+
 // finished marks a piece as completely downloaded.
 func (t *tracker) finished() {
 	if t == nil {

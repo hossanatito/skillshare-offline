@@ -89,7 +89,8 @@ func TestRestoreOfWhatWasOnItsWay(t *testing.T) {
 	if len(views) != 3 {
 		t.Fatalf("%d classes came back, want 3: %+v", len(views), views)
 	}
-	if got, want := states(views), []JobState{JobCancelled, JobCancelled, JobFailed}; !slices.Equal(got, want) {
+	// What was on its way comes back paused, to carry on from its pieces.
+	if got, want := states(views), []JobState{JobPaused, JobPaused, JobFailed}; !slices.Equal(got, want) {
 		t.Errorf("states = %v, want %v", got, want)
 	}
 	// The class that was on its way shows what was known of it, settled.
@@ -119,7 +120,7 @@ func TestRestoreOfWhatWasOnItsWay(t *testing.T) {
 	if err := h.q.Start(third.ID); err != nil {
 		t.Fatal(err)
 	}
-	if got := h.waitForStates(JobCancelled, JobCancelled, JobDone)[2]; got.Title != "Hand Lettering" {
+	if got := h.waitForStates(JobPaused, JobPaused, JobDone)[2]; got.Title != "Hand Lettering" {
 		t.Errorf("after starting it: %+v", got)
 	}
 }
