@@ -2,6 +2,8 @@
 
 A modern, robust downloader for Skillshare courses that supports the new Cloudflare Streams video platform (2025).
 
+![Skillshare Offline 0.5.0 on Windows: a finished class and one downloading at 844 KB/s](docs/screenshots/app-v0.5.0.webp)
+
 > [!NOTE]  
 > This tool is for educational and archival purposes only. Please support the creators by purchasing a subscription.
 
@@ -142,17 +144,28 @@ Classes go to `Videos\Skillshare` in your home folder unless you choose another 
 
 **Pause** a class to carry on later from where it stopped, even halfway through a lesson and after quitting the app; **Pause all** and **Resume all** are at the top of the list and in the tray menu. In the settings you can cap the **download speed** for all downloads together, and set **download hours** (say 01:00 to 07:00): a class started at another time waits for them, unless you press **Start now anyway**, and one still going when they end is paused until they start again.
 
-With the window closed, the app's **tray icon** says what is going on, when you hover over it and on the first line of its menu ("Downloading 2 classes, 1.2 MB/s"). The menu opens the window, the library or the download folder, adds the class or teacher's profile whose address you copied, and pauses, resumes or stops everything; what can't be done right now is greyed out, and **Start waiting downloads now** appears while classes wait for the download hours.
+With the window closed, the app's **tray icon** says what is going on, when you hover over it and on the first line of its menu ("Downloading 2 classes, 1.2 MB/s"). The menu opens the window, the library or the download folder, adds the class or teacher's profile whose address you copied, and pauses, resumes or stops everything; what can't be done right now is greyed out, and **Start waiting downloads now** starts classes waiting for the download hours.
 
-**Paste several addresses at once**, one per line or however they come, and each becomes a class; a line under the box says which weren't added and why. **Paste a teacher's profile** (`skillshare.com/en/user/<name>`) to see all the classes on it, tick the ones you want and add them in one go; those already in your list are marked. **Check for new lessons**, at the top of the list or on a class, reads finished classes again and ticks only the lessons added since you saved them. In the settings, **Test sign-in** asks Skillshare whether your `cookies.txt` still works, a guide there shows how to export it from Chrome, Edge or Firefox, and the app warns a few days before the sign-in in the file runs out.
+**Paste several addresses at once**, one per line or however they come, and each becomes a class; a line under the box says which weren't added and why. **Paste a teacher's profile** (`skillshare.com/en/user/<name>`) to see all the classes on it, tick the ones you want and add them in one go; those already in your list are marked. Skillshare's website is behind a bot check that can turn the app away from a profile (the downloads use Skillshare's API, which isn't); the app then shows how to hand it the page from your browser instead: save the profile with Ctrl+S and open the saved page in the app, or copy the page's source (Ctrl+U, Ctrl+A, Ctrl+C) and paste it into the window. **Check for new lessons**, at the top of the list or on a class, reads finished classes again and ticks only the lessons added since you saved them. In the settings, **Test sign-in** asks Skillshare whether your `cookies.txt` still works, a guide there shows how to export it from Chrome, Edge or Firefox, and the app warns a few days before the sign-in in the file runs out.
 
 A long list has a **search box, filters and a sort** above it, and each class shows its picture. The **Storage** page shows how much room each saved class takes and what is left on the drive, and can delete a class's files.
+
+| | |
+| --- | --- |
+| ![Picking from a teacher's classes](docs/screenshots/phase4-teacher.png) | ![The library](docs/screenshots/phase2-library.png) |
+| Picking from a teacher's classes | The library of saved classes |
+| ![The player](docs/screenshots/phase2-player.png) | ![Paused and waiting classes](docs/screenshots/phase3-classes-light.png) |
+| Watching a class offline | Paused, and waiting for the download hours |
+| ![Search, filters and sort](docs/screenshots/phase5-classes.png) | ![The storage page](docs/screenshots/phase5-storage-light.png) |
+| Search, filters and sort | How much room each class takes |
+
+More pictures, in light and dark, are in [docs/screenshots](docs/screenshots/).
 
 Other things worth knowing:
 
 - Windows may show **SmartScreen** the first time, because the program isn't signed: choose **More info → Run anyway**.
 - The app tells you when a **newer version** is out and opens its release page. It only asks GitHub, once per start.
-- Settings are in `%APPDATA%\skillshare-offline\settings.json` and the log in `%LOCALAPPDATA%\skillshare-offline\logs\gui.log`. The settings window has a button that opens the log folder.
+- Settings are in `%APPDATA%\skillshare-offline\settings.json` and the log in `%LOCALAPPDATA%\skillshare-offline\logs\gui.log`. If the app ever closes on its own, the reason is in `crash.log` in the same folder (moved to `crash.previous.log` at the next start, and the Activity log says so); please attach it to a bug report. The settings window has a button that opens the log folder.
 - **The list of classes is kept** in `%APPDATA%\skillshare-offline\history.json`, so it is back at the next start, each class folded as you left it: a class' title folds its lessons away. **Clear history** at the top of the window takes every class off the list; the folders stay as they are.
 - To build it yourself you need Windows, Go, Node and the Wails CLI: `go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0`, then `make gui-build`. `make gui-dev` runs it with the page reloading as you edit it. The code is in [gui/](gui/README.md).
 
