@@ -493,7 +493,8 @@ function actionsHTML(job, draft, pickable) {
 }
 
 function summaryHTML(job) {
-    const parts = [`<strong>${job.lessonsDone}</strong> of ${job.lessons.filter((l) => l.hasVideo).length} lessons saved`];
+    const videos = job.lessons.filter((l) => l.hasVideo).length;
+    const parts = [`<strong>${job.lessonsDone}</strong> of ${videos} ${videos === 1 ? "lesson" : "lessons"} saved`];
     if (job.lessonsFailed) parts.push(`<span class="bad">${plural(job.lessonsFailed, "lesson")} failed</span>`);
     if (job.lessonsRemaining) parts.push(plural(job.lessonsRemaining, "lesson") + " not saved yet");
     if (job.resourcesFailed) parts.push(`<span class="bad">${plural(job.resourcesFailed, "resource")} failed</span>`);
