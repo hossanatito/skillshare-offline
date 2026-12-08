@@ -31,7 +31,7 @@ type fetcher interface {
 type cloakFetcher struct{ c *httpcloak.Client }
 
 func (f cloakFetcher) Get(ctx context.Context, url string) (*response, error) {
-	resp, err := f.c.Get(ctx, url)
+	resp, err := withoutPanic(func() (*httpcloak.Response, error) { return f.c.Get(ctx, url) })
 	if err != nil {
 		return nil, err
 	}
@@ -47,6 +47,21 @@ func (f cloakFetcher) Get(ctx context.Context, url string) (*response, error) {
 }
 
 func (f cloakFetcher) Close() { f.c.Close() }
+
+// withoutPanic turns a panic in get into an error. httpcloak and the TLS
+// library under it have panicked on a connection before (httpcloak 1.5.9
+// resumed a TLS session with a fingerprint that can't), and a panic in a
+// download takes the whole app with it. As an error it fails one request,
+// which the downloader tries again.
+func withoutPanic[T any](get func() (T, error)) (result T, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			var zero T
+			result, err = zero, fmt.Errorf("the connection failed inside the HTTP library: %v", r)
+		}
+	}()
+	return get()
+}
 
 type stdFetcher struct{ c *http.Client }
 
