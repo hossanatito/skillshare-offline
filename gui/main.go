@@ -11,6 +11,7 @@ import (
 	"os"
 	"slices"
 
+	"github.com/hossanatito/skillshare-offline/internal/app"
 	"github.com/hossanatito/skillshare-offline/internal/library"
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
@@ -44,8 +45,13 @@ func main() {
 		log.Printf("Can't write a log file: %v", err)
 	}
 	log.Printf("Skillshare Offline %s is starting", version)
+	crashed := keepCrashes()
 
 	svc := newService()
+	if crashed != "" {
+		log.Printf("The app stopped unexpectedly last time; the report is in %s", crashed)
+		svc.logLine(app.LevelWarn, "Skillshare Offline closed unexpectedly last time. What went wrong is in "+crashed+"; please send that file along when you report it.")
+	}
 	svc.notes = newNotifier()
 	// Started by Windows at sign-in: the app waits in the tray.
 	hidden := slices.Contains(os.Args[1:], minimizedFlag)
@@ -56,8 +62,10 @@ func main() {
 		}
 	}
 	app := application.New(application.Options{
-		Name:        "Skillshare Offline",
-		Description: "Skillshare Offline Downloader",
+		Name:         "Skillshare Offline",
+		Description:  "Skillshare Offline Downloader",
+		Logger:       windowLogger(),
+		PanicHandler: svc.windowPanicked,
 		Services: []application.Service{
 			application.NewService(svc),
 			application.NewService(svc.notes),

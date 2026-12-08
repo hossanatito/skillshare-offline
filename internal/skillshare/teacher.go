@@ -56,27 +56,41 @@ func ParseTeacherURL(address string) (string, error) {
 // around a megabyte.
 const maxProfilePage = 16 << 20
 
+// ErrBlocked is returned when Skillshare's bot protection (Cloudflare) turns
+// the app away from the website. The API the downloads use is not behind it.
+var ErrBlocked = errors.New("Skillshare's bot protection turned the app away from the website")
+
 // FetchTeacher reads the profile page of the teacher whose name is given and
 // lists the classes on it.
+//
+// The website is behind Cloudflare, unlike the API. A profile is public, so
+// it is asked for without the sign-in first: cookies.txt holds the
+// cf_clearance cookie of the browser it was exported from, and Cloudflare
+// refuses that cookie from any other program. Only when that is refused is
+// the sign-in tried as well.
 func (c *Client) FetchTeacher(ctx context.Context, username string) (*Profile, error) {
 	page := "https://www.skillshare.com/en/user/" + url.PathEscape(username)
-	resp, err := c.get(ctx, page, "text/html,application/xhtml+xml", webUserAgent, "https://www.skillshare.com/")
+	body, status, err := c.getPage(ctx, page, false)
+	if err == nil && status == http.StatusForbidden && c.cookies != "" {
+		body, status, err = c.getPage(ctx, page, true)
+	}
 	if err != nil {
 		return nil, err
 	}
-	defer resp.Body.Close()
-	switch {
-	case resp.StatusCode == http.StatusNotFound:
+	switch status {
+	case http.StatusOK:
+	case http.StatusNotFound:
 		return nil, fmt.Errorf("Skillshare has no teacher called %q", username)
-	case resp.StatusCode != http.StatusOK:
-		return nil, fmt.Errorf("HTTP %d reading the teacher's profile", resp.StatusCode)
-	}
-	body, err := io.ReadAll(io.LimitReader(resp.Body, maxProfilePage))
-	if err != nil {
-		return nil, err
+	case http.StatusForbidden, http.StatusTooManyRequests, http.StatusServiceUnavailable:
+		return nil, fmt.Errorf("%w (HTTP %d)", ErrBlocked, status)
+	default:
+		return nil, fmt.Errorf("HTTP %d reading the teacher's profile", status)
 	}
 	teacher, err := ParseTeacherPage(body)
 	if err != nil {
+		if isChallenge(body) {
+			return nil, ErrBlocked
+		}
 		return nil, err
 	}
 	if teacher.Username == "" {
@@ -86,6 +100,43 @@ func (c *Client) FetchTeacher(ctx context.Context, username string) (*Profile, e
 		teacher.URL = page
 	}
 	return teacher, nil
+}
+
+// getPage asks for a page of the website the way a browser opening it
+// does, with the sign-in or without, and returns what came back.
+func (c *Client) getPage(ctx context.Context, page string, signedIn bool) ([]byte, int, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, page, nil)
+	if err != nil {
+		return nil, 0, err
+	}
+	h := req.Header
+	h.Set("User-Agent", webUserAgent)
+	h.Set("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+	h.Set("Accept-Language", "en-US,en;q=0.9")
+	h.Set("Upgrade-Insecure-Requests", "1")
+	h.Set("Sec-Fetch-Dest", "document")
+	h.Set("Sec-Fetch-Mode", "navigate")
+	h.Set("Sec-Fetch-Site", "none")
+	h.Set("Sec-Fetch-User", "?1")
+	if signedIn {
+		SetCookieIfSafe(req, c.cookies)
+	}
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxProfilePage))
+	if err != nil {
+		return nil, 0, err
+	}
+	return body, resp.StatusCode, nil
+}
+
+// isChallenge reports whether a page is Cloudflare's "checking your
+// browser" page rather than the one asked for.
+func isChallenge(page []byte) bool {
+	return bytes.Contains(page, []byte("challenge-platform")) || bytes.Contains(page, []byte("cf-chl"))
 }
 
 // bootstrapMark is where the page's data starts: the site writes it into a

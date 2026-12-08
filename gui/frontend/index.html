@@ -85,6 +85,21 @@
                 </form>
                 <p id="add-error" class="inline-error" role="alert" hidden></p>
 
+                <section id="teacher-help" class="card teacher teacher-help" aria-labelledby="teacher-help-title" hidden>
+                    <h2 id="teacher-help-title">Skillshare's bot protection stopped the app</h2>
+                    <p>The profile page is behind a check that lets browsers in, but not other programs. Your browser can hand the page over:</p>
+                    <ol>
+                        <li>Open the teacher's profile in your browser.</li>
+                        <li>Press <kbd>Ctrl</kbd>+<kbd>S</kbd> and save the page.</li>
+                        <li>Choose <strong>Open the saved page</strong> below.</li>
+                    </ol>
+                    <p class="sub">Or press <kbd>Ctrl</kbd>+<kbd>U</kbd> on the profile to see its source, then <kbd>Ctrl</kbd>+<kbd>A</kbd> and <kbd>Ctrl</kbd>+<kbd>C</kbd>, and paste it here with <kbd>Ctrl</kbd>+<kbd>V</kbd>.</p>
+                    <div class="teacher-foot">
+                        <button id="teacher-help-close" class="ghost" type="button">Close</button>
+                        <button id="teacher-open" class="primary" type="button">Open the saved page…</button>
+                    </div>
+                </section>
+
                 <section id="teacher" class="card teacher" aria-labelledby="teacher-name" hidden>
                     <div class="card-head">
                         <div class="card-title">

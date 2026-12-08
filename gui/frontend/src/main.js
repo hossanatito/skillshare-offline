@@ -744,6 +744,11 @@ function wireAdd() {
     // breaks and run together; a list is added as it is instead.
     $("url").addEventListener("paste", (event) => {
         const pasted = event.clipboardData?.getData("text") ?? "";
+        if (pageSource(pasted)) {
+            event.preventDefault();
+            readSource(pasted);
+            return;
+        }
         if (addressCount(pasted) < 2) return;
         event.preventDefault();
         addText(pasted);
@@ -773,7 +778,12 @@ async function addText(raw) {
         if (many) {
             showNote(summarizeAdds(await Service.AddMany(url)));
         } else if (teacherAddress.test(url)) {
-            showTeacher(await Service.FindTeacher(url));
+            try {
+                showTeacher(await Service.FindTeacher(url));
+            } catch (err) {
+                if (!text(err).startsWith("Skillshare's bot protection")) throw err;
+                showBlocked();
+            }
         } else {
             await Service.Add(url);
         }
@@ -799,6 +809,7 @@ function showTeacher(view) {
         showNote(`${view.name || "This teacher"} has no classes on their profile.`);
         return;
     }
+    $("teacher-help").hidden = true;
     teacher = view;
     picked.clear();
     for (const c of view.classes) if (!c.inList) picked.add(c.url);
@@ -832,6 +843,39 @@ function countPicked() {
     $("teacher-add").textContent = n ? `Add ${plural(n, "class", "classes")}` : "Tick the classes to add";
     for (const box of $("teacher-classes").querySelectorAll(".tick")) {
         box.closest(".lesson").classList.toggle("off", !box.checked);
+    }
+}
+
+// showBlocked explains how to get a profile past Skillshare's bot
+// protection: the browser saves it, or its source is pasted.
+function showBlocked() {
+    closeTeacher();
+    $("teacher-help").hidden = false;
+    $("teacher-help").scrollIntoView({block: "nearest"});
+}
+
+// pageSource says whether pasted text is a profile page's source rather than
+// addresses.
+const pageSource = (pasted) => pasted.includes("SS.serverBootstrap");
+
+// readSource lists the classes of a pasted page source.
+async function readSource(source) {
+    showError("");
+    try {
+        showTeacher(await Service.ReadTeacherPage(source));
+        $("url").value = "";
+    } catch (err) {
+        showError(text(err));
+    }
+}
+
+async function openSaved() {
+    showError("");
+    try {
+        const view = await Service.PickTeacherPage();
+        if (view) showTeacher(view);
+    } catch (err) {
+        showError(text(err));
     }
 }
 
@@ -880,6 +924,8 @@ function wireTeacher() {
     $("teacher-all").addEventListener("click", tickAll(true));
     $("teacher-none").addEventListener("click", tickAll(false));
     $("teacher-cancel").addEventListener("click", closeTeacher);
+    $("teacher-open").addEventListener("click", openSaved);
+    $("teacher-help-close").addEventListener("click", () => { $("teacher-help").hidden = true; });
     $("teacher-add").addEventListener("click", addPicked);
 }
 
@@ -1220,7 +1266,10 @@ function wireKeys() {
         if (event.key === "Escape") {
             if (document.fullscreenElement) return; // the browser leaves full screen
             if (logOpen) $("log-toggle").click();
-            else if (teacher && currentView() === "classes") closeTeacher();
+            else if ((teacher || !$("teacher-help").hidden) && currentView() === "classes") {
+                closeTeacher();
+                $("teacher-help").hidden = true;
+            }
             else if (currentView() === "player") showView("library");
             else if (currentView() !== "classes") showView("classes");
             else return;
@@ -1254,6 +1303,7 @@ function wireKeys() {
         if (!pasted) return;
         event.preventDefault();
         showView("classes");
+        if (pageSource(pasted)) return readSource(pasted);
         if (addressCount(pasted) > 1) return addText(pasted);
         $("url").value = pasted;
         $("add-form").requestSubmit();

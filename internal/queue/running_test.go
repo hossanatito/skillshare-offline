@@ -115,6 +115,9 @@ func TestCancelRunningJobHandsOverToTheNext(t *testing.T) {
 	a, b := h.add(urlA), h.add(urlB)
 	startedA, stoppedA := make(chan struct{}), make(chan struct{})
 	startedB, releaseB := make(chan struct{}), make(chan struct{})
+	// holdA keeps A's run from winding down after the cancel until the test
+	// has seen the job while it is still being cancelled.
+	holdA := make(chan struct{})
 	h.setBody(func(r *fakeRun) {
 		if r.class.ID != 42 {
 			close(startedB)
@@ -125,12 +128,14 @@ func TestCancelRunningJobHandsOverToTheNext(t *testing.T) {
 		r.rep.Lesson(app.LessonUpdate{Number: 1, State: app.LessonDownloading})
 		close(startedA)
 		<-r.ctx.Done()
+		<-holdA
 		// What app.Run reports for a lesson it had to abandon.
 		r.rep.Lesson(app.LessonUpdate{Number: 1, State: app.LessonPending})
 		r.err = r.ctx.Err()
 		close(stoppedA)
 	})
 	h.closeAtEnd(releaseB)
+	h.closeAtEnd(holdA)
 	if err := h.q.Start(a.ID, b.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -144,6 +149,7 @@ func TestCancelRunningJobHandsOverToTheNext(t *testing.T) {
 	if got, want := lessonStates(h.q.Views()[0]), []string{"downloading", "pending", "pending"}; !slices.Equal(got, want) {
 		t.Errorf("lesson states = %v, want %v", got, want)
 	}
+	close(holdA)
 
 	// A's run returned before B's began.
 	h.wait("the next job to start", startedB)

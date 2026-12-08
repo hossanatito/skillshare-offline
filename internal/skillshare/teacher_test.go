@@ -2,6 +2,7 @@ package skillshare
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"os"
 	"reflect"
@@ -86,12 +87,29 @@ func TestParseTeacherPageProblems(t *testing.T) {
 }
 
 func TestFetchTeacher(t *testing.T) {
-	var gotPath, gotAccept string
-	rs, tr := newRecordingServer(t, func(w http.ResponseWriter, r *http.Request) {
-		gotPath, gotAccept = r.URL.EscapedPath(), r.Header.Get("Accept")
+	var gotPath, gotAccept, gotFetch string
+	var cookies []string
+	_, tr := newRecordingServer(t, func(w http.ResponseWriter, r *http.Request) {
+		gotPath, gotAccept, gotFetch = r.URL.EscapedPath(), r.Header.Get("Accept"), r.Header.Get("Sec-Fetch-Mode")
+		cookies = append(cookies, r.Header.Get("Cookie"))
 		switch r.URL.Path {
 		case "/en/user/adateacher":
 			w.Write(readProfile(t))
+		case "/en/user/signedin":
+			// Only lets in the sign-in, as a site might.
+			if r.Header.Get("Cookie") == "" {
+				w.Header().Set("Server", "cloudflare")
+				w.WriteHeader(http.StatusForbidden)
+				return
+			}
+			w.Write(readProfile(t))
+		case "/en/user/blocked":
+			w.Header().Set("Server", "cloudflare")
+			w.Header().Set("Cf-Mitigated", "challenge")
+			w.WriteHeader(http.StatusForbidden)
+			w.Write([]byte(`<html><title>Just a moment...</title><script src="/cdn-cgi/challenge-platform/x"></script></html>`))
+		case "/en/user/challenge":
+			w.Write([]byte(`<html><title>Just a moment...</title><script src="/cdn-cgi/challenge-platform/x"></script></html>`))
 		case "/en/user/broken":
 			w.WriteHeader(http.StatusBadGateway)
 		default:
@@ -99,29 +117,47 @@ func TestFetchTeacher(t *testing.T) {
 		}
 	})
 	c := NewClient("session=secret", WithTransport(tr))
+	ctx := context.Background()
 
-	got, err := c.FetchTeacher(context.Background(), "adateacher")
+	got, err := c.FetchTeacher(ctx, "adateacher")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got.Name != "Ada Teacher" || len(got.Classes) != 3 {
 		t.Errorf("got %+v", got)
 	}
-	if !strings.HasPrefix(gotAccept, "text/html") {
-		t.Errorf("Accept = %q", gotAccept)
+	if !strings.HasPrefix(gotAccept, "text/html") || gotFetch != "navigate" {
+		t.Errorf("Accept = %q, Sec-Fetch-Mode = %q; want a browser's page request", gotAccept, gotFetch)
 	}
-	if cookie, _ := rs.cookieFor("www.skillshare.com"); cookie != "session=secret" {
-		t.Errorf("cookie = %q; want the session sent to skillshare.com", cookie)
+	if len(cookies) != 1 || cookies[0] != "" {
+		t.Errorf("cookies sent: %q; want one request without the sign-in", cookies)
 	}
 
-	if _, err := c.FetchTeacher(context.Background(), "nobody"); err == nil || !strings.Contains(err.Error(), "no teacher called") {
+	cookies = nil
+	if _, err := c.FetchTeacher(ctx, "signedin"); err != nil {
+		t.Errorf("signed in: %v", err)
+	}
+	if len(cookies) != 2 || cookies[0] != "" || cookies[1] != "session=secret" {
+		t.Errorf("cookies sent: %q; want without, then with the sign-in", cookies)
+	}
+
+	for _, name := range []string{"blocked", "challenge"} {
+		if _, err := c.FetchTeacher(ctx, name); !errors.Is(err, ErrBlocked) {
+			t.Errorf("%s: %v; want ErrBlocked", name, err)
+		}
+	}
+	cookies = nil
+	if _, err := NewClient("", WithTransport(tr)).FetchTeacher(ctx, "blocked"); !errors.Is(err, ErrBlocked) || len(cookies) != 1 {
+		t.Errorf("without cookies.txt: %v after %d requests; want ErrBlocked after 1", err, len(cookies))
+	}
+	if _, err := c.FetchTeacher(ctx, "nobody"); err == nil || !strings.Contains(err.Error(), "no teacher called") {
 		t.Errorf("missing teacher: %v", err)
 	}
-	if _, err := c.FetchTeacher(context.Background(), "broken"); err == nil || !strings.Contains(err.Error(), "502") {
+	if _, err := c.FetchTeacher(ctx, "broken"); err == nil || !strings.Contains(err.Error(), "502") {
 		t.Errorf("server error: %v", err)
 	}
 	// A name with a slash in it can't reach another page.
-	c.FetchTeacher(context.Background(), "a/../../classes")
+	c.FetchTeacher(ctx, "a/../../classes")
 	if gotPath != "/en/user/a%2F..%2F..%2Fclasses" {
 		t.Errorf("path = %q", gotPath)
 	}
