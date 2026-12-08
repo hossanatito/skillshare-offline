@@ -29,7 +29,7 @@ func TestRunDescribesTheClass(t *testing.T) {
 
 	class := loadedClass(t, fake, client)
 	rep := &recordingReporter{t: t}
-	if _, err := class.Run(context.Background(), client, Options{}, rep); err != nil {
+	if _, err := class.Run(context.Background(), client, videoOptions(), rep); err != nil {
 		t.Fatal(err)
 	}
 
@@ -66,7 +66,7 @@ func TestRunDescribesTheClass(t *testing.T) {
 	// A second run finds the subtitles there and does not fetch them again.
 	fake.add("/"+uid+"/subs/0.vtt", "broken")
 	rep = &recordingReporter{t: t}
-	if _, err := class.Run(context.Background(), client, Options{}, rep); err != nil {
+	if _, err := class.Run(context.Background(), client, videoOptions(), rep); err != nil {
 		t.Fatal(err)
 	}
 	for _, w := range rep.logs(LevelWarn) {
@@ -87,7 +87,7 @@ func TestSkipSubtitles(t *testing.T) {
 		"#EXT-X-STREAM-INF:BANDWIDTH=800000,RESOLUTION=640x360,SUBTITLES=\"s\"\nstream_360.m3u8\n")
 
 	class := loadedClass(t, fake, client)
-	if _, err := class.Run(context.Background(), client, Options{SkipSubtitles: true}, &recordingReporter{t: t}); err != nil {
+	if _, err := class.Run(context.Background(), client, noSubtitles(videoOptions()), &recordingReporter{t: t}); err != nil {
 		t.Fatal(err)
 	}
 	if fake.requested("subs_en") {
@@ -108,7 +108,7 @@ func TestBrokenSubtitlesOnlyWarn(t *testing.T) {
 
 	class := loadedClass(t, fake, client)
 	rep := &recordingReporter{t: t}
-	res, err := class.Run(context.Background(), client, Options{}, rep)
+	res, err := class.Run(context.Background(), client, videoOptions(), rep)
 	if err != nil || res.VideosFailed != 1 || res.VideosDone != 2 {
 		t.Fatalf("result = %+v, %v; only the lesson without a video should fail", res, err)
 	}
@@ -143,4 +143,10 @@ func TestPlaylistSkipsMissingVideos(t *testing.T) {
 	if string(got) != "#EXTM3U\n#EXTINF:-1,2. Two lines\n02. Two.mp4\n" {
 		t.Errorf("playlist = %q", got)
 	}
+}
+
+// noSubtitles is o without the subtitles.
+func noSubtitles(o Options) Options {
+	o.SkipSubtitles = true
+	return o
 }
