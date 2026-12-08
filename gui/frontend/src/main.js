@@ -883,6 +883,19 @@ function wireTeacher() {
     $("teacher-add").addEventListener("click", addPicked);
 }
 
+// addCopied adds what the tray's "Add copied address" found on the clipboard.
+function addCopied(copied) {
+    showView("classes");
+    const text = String(copied ?? "").trim();
+    if (!addressCount(text)) {
+        showError("Copy the address of a class or a teacher's profile first, then choose Add copied address again.");
+        return;
+    }
+    if (addressCount(text) > 1) return addText(text);
+    $("url").value = text;
+    $("add-form").requestSubmit();
+}
+
 // summarizeAdds says in a line or two what became of a pasted list.
 function summarizeAdds(results) {
     const added = results.filter((r) => r.id && !r.error).length;
@@ -1253,6 +1266,9 @@ Events.On("state", guarded(showState));
 Events.On("progress", guarded(showProgress));
 Events.On("log", guarded(addLog));
 Events.On("reveal", guarded(reveal));
+// The tray's menu: a view to show, and copied text to add.
+Events.On("view", guarded((view) => showView(view)));
+Events.On("add", guarded(addCopied));
 
 drawIcons();
 wireAdd();

@@ -119,7 +119,7 @@ Write `playlist.m3u8` in each class folder, listing its lessons in order with th
 
 Three features that all change how `internal/queue` and the downloader run, so they are built and tested together.
 
-- [ ] **Checked on Windows.** Every feature below is built and its Go tests pass (the queue's with the race detector), and the page was tried in Chromium against a mock of the app. Still to do on a Windows machine: pause a class halfway through a long lesson, quit, start the app again and resume it, and see in the log that only the missing pieces are fetched; set a 1 MB/s limit with 2 videos at once and watch the speed shown; set the hours to start a few minutes from now and see a class wait, start, and pause when they end; try "Pause all" and "Resume all" in the tray; run the UI test. Tick this, and the phase, once that's done.
+- [ ] **Checked on Windows.** Every feature below is built and its Go tests pass (the queue's with the race detector), and the page was tried in Chromium against a mock of the app. Still to do on a Windows machine: pause a class halfway through a long lesson, quit, start the app again and resume it, and see in the log that only the missing pieces are fetched; set a 1 MB/s limit with 2 videos at once and watch the speed shown; set the hours to start a few minutes from now and see a class wait, start, and pause when they end; try the tray menu: its first line and the icon's tooltip while classes download, wait and are paused, each entry greyed out when it can't do anything, "Add copied address" with a class and with a teacher's profile copied, and "Open library" and "Open download folder"; run the UI test. Tick this, and the phase, once that's done.
 
 ### - [x] 3.1 Pause and resume
 

@@ -43,6 +43,7 @@ That puts `dist/skillshare-dl-gui-windows-amd64.exe` next to the command-line to
 | Where            | What it is                                                                                                      |
 | ---------------- | --------------------------------------------------------------------------------------------------------------- |
 | `main.go`        | The app: window, tray, single instance, what closing the window does                                            |
+| `tray.go`        | The tray icon's menu and tooltip, which say what is going on and grey out what can't be done                    |
 | `service.go`     | What the page can call. Every exported method becomes a function in `frontend/bindings`                          |
 | `downloads.go`   | Connects the list of classes (`internal/queue`) to the downloads (`internal/app`), reading the cookies file each time |
 | `events.go`      | Tells the page what changed, a few times a second at most, and asks GitHub about a newer version                 |

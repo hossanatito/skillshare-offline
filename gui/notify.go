@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"strings"
 	"sync/atomic"
 
 	"github.com/hossanatito/skillshare-offline/internal/app"
@@ -120,10 +121,13 @@ func finishedNote(job queue.JobView) (title, body string) {
 	}
 }
 
-// plural is a count with its word: "1 lesson", "3 lessons".
+// plural is a count with its word: "1 lesson", "3 lessons", "2 classes".
 func plural(n int, word string) string {
 	if n == 1 {
 		return "1 " + word
+	}
+	if strings.HasSuffix(word, "s") {
+		return fmt.Sprintf("%d %ses", n, word)
 	}
 	return fmt.Sprintf("%d %ss", n, word)
 }

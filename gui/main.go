@@ -87,7 +87,7 @@ func main() {
 	})
 	svc.attach(app, window)
 	svc.notes.onClick(svc.reveal)
-	newTray(app, svc)
+	tray := newTray(app, svc)
 
 	// With classes on their way, closing the window hides it to the tray.
 	window.RegisterHook(events.Common.WindowClosing, func(event *application.WindowEvent) {
@@ -112,30 +112,11 @@ func main() {
 		log.Print("Closed")
 	})
 	go svc.publish(stopped)
+	go tray.follow(svc, stopped)
 	go svc.checkForUpdate(stopped)
 	go svc.keepHistory(stopped)
 
 	if err := app.Run(); err != nil {
 		log.Fatalf("Could not start: %v", err)
 	}
-}
-
-// newTray puts the app in the notification area, where it carries on when the
-// window is closed: a click opens the window, and the menu stops everything
-// or quits.
-func newTray(app *application.App, svc *Service) *application.SystemTray {
-	tray := app.SystemTray.New()
-	tray.SetIcon(icon)
-	tray.SetTooltip("Skillshare Offline")
-	menu := app.NewMenu()
-	menu.Add("Open Skillshare Offline").OnClick(func(*application.Context) { svc.showWindow() })
-	menu.AddSeparator()
-	menu.Add("Pause all downloads").OnClick(func(*application.Context) { svc.queue.PauseAll() })
-	menu.Add("Resume all").OnClick(func(*application.Context) { svc.queue.ResumeAll() })
-	menu.Add("Stop all downloads").OnClick(func(*application.Context) { svc.queue.CancelAll() })
-	menu.AddSeparator()
-	menu.Add("Quit").OnClick(func(*application.Context) { svc.Quit() })
-	tray.SetMenu(menu)
-	tray.OnClick(svc.showWindow)
-	return tray
 }
