@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"log"
@@ -12,6 +13,7 @@ import (
 	"github.com/cristalhq/acmd"
 	"github.com/hossanatito/skillshare-offline/internal/app"
 	"github.com/hossanatito/skillshare-offline/internal/cloudflare"
+	"github.com/hossanatito/skillshare-offline/internal/license"
 	"github.com/hossanatito/skillshare-offline/internal/redact"
 	"github.com/hossanatito/skillshare-offline/internal/skillshare"
 	"github.com/hossanatito/skillshare-offline/internal/throttle"
@@ -106,6 +108,53 @@ func main() {
 				return runDownload(ctx, cfg)
 			},
 		},
+		{
+			Name:        "activate",
+			Description: "Activate this computer with a license key: activate SSO-XXXXX-…",
+			ExecFunc: func(ctx context.Context, args []string) error {
+				if len(args) != 1 {
+					return fmt.Errorf("usage: skillshare-dl activate <license key>")
+				}
+				lic, err := license.Default(version)
+				if err != nil {
+					return err
+				}
+				st, err := lic.Activate(ctx, args[0])
+				if err != nil {
+					return fmt.Errorf("activation failed: %w", err)
+				}
+				fmt.Fprint(os.Stdout, formatLicense(st))
+				return nil
+			},
+		},
+		{
+			Name:        "license",
+			Description: "Show this computer's license, as the license server sees it now",
+			ExecFunc: func(ctx context.Context, args []string) error {
+				lic, err := license.Default(version)
+				if err != nil {
+					return err
+				}
+				st, err := lic.Refresh(ctx)
+				fmt.Fprint(os.Stdout, formatLicense(st))
+				return err
+			},
+		},
+		{
+			Name:        "deactivate",
+			Description: "Free this computer's place on its license, to use the key elsewhere",
+			ExecFunc: func(ctx context.Context, args []string) error {
+				lic, err := license.Default(version)
+				if err != nil {
+					return err
+				}
+				if err := lic.Deactivate(ctx); err != nil {
+					return err
+				}
+				printInfo("This computer is deactivated.")
+				return nil
+			},
+		},
 	}
 
 	r := acmd.RunnerOf(cmds, acmd.Config{
@@ -136,6 +185,15 @@ func runDownload(ctx context.Context, cfg Config) error {
 
 	if _, err := cloudflare.ParseQuality(cfg.Quality); err != nil {
 		return err
+	}
+
+	// Nothing works without a license.
+	lic, err := license.Default(version)
+	if err != nil {
+		return err
+	}
+	if err := lic.Require(ctx); err != nil {
+		return licenseError(err)
 	}
 
 	// Fail before downloading anything if ffmpeg is missing.
@@ -187,6 +245,15 @@ func runDownload(ctx context.Context, cfg Config) error {
 		return fmt.Errorf("failed to create course directory: %w", err)
 	}
 	printInfo(fmt.Sprintf("Output Dir: %s", class.Dir))
+
+	// The server counts the download, and refuses it past the license's limit.
+	claims, err := lic.Consume(ctx, fmt.Sprintf("class:%d", classID))
+	if err != nil {
+		return licenseError(err)
+	}
+	if q := claims.Quota; q.Limit != nil {
+		printInfo(fmt.Sprintf("License: %d of %d downloads used %s", q.Used, *q.Limit, periodText(q.Period)))
+	}
 
 	rate, _ := throttle.ParseRate(cfg.LimitRate) // checked by validate
 	res, err := class.Run(ctx, client, app.Options{
@@ -258,3 +325,60 @@ func (cliReporter) Log(level app.Level, msg string) {
 func (cliReporter) Lesson(app.LessonUpdate)     {}
 func (cliReporter) Progress(app.Progress)       {}
 func (cliReporter) Resource(app.ResourceUpdate) {}
+
+// licenseError explains what to do about a license that stops a download.
+func licenseError(err error) error {
+	if errors.Is(err, license.ErrNotActivated) {
+		return fmt.Errorf("%w (run: skillshare-dl activate <license key>)", err)
+	}
+	var se *license.ServerError
+	if errors.As(err, &se) && se.Code == "quota_exceeded" && se.Quota != nil && se.Quota.ResetsAt != nil {
+		resets := time.UnixMilli(*se.Quota.ResetsAt).Local().Format("Mon 2 Jan 15:04")
+		return fmt.Errorf("license: %s It resets %s", se.Message, resets)
+	}
+	return fmt.Errorf("license: %w", err)
+}
+
+// periodText says a quota period the way a sentence ends.
+func periodText(period string) string {
+	switch period {
+	case "day":
+		return "today"
+	case "total":
+		return "in total"
+	}
+	return "this " + period
+}
+
+// formatLicense describes a license for the license and activate commands.
+func formatLicense(st license.Status) string {
+	var b strings.Builder
+	state := "active"
+	if !st.Active {
+		state = "not active: " + st.Problem
+	}
+	fmt.Fprintf(&b, "License:   %s\n", state)
+	if st.Key != "" {
+		fmt.Fprintf(&b, "Key:       %s\n", st.Key)
+	}
+	if st.Customer != "" {
+		fmt.Fprintf(&b, "Licensed:  %s\n", st.Customer)
+	}
+	if st.Plan != "" {
+		fmt.Fprintf(&b, "Plan:      %s\n", st.Plan)
+	}
+	if st.ExpiresAt > 0 {
+		fmt.Fprintf(&b, "Expires:   %s\n", time.UnixMilli(st.ExpiresAt).Local().Format("2 January 2006 15:04"))
+	} else if st.Plan != "" {
+		fmt.Fprintf(&b, "Expires:   never\n")
+	}
+	if q := st.Quota; q.Period != "" {
+		if q.Limit == nil {
+			fmt.Fprintf(&b, "Downloads: unlimited (%d %s)\n", q.Used, periodText(q.Period))
+		} else {
+			fmt.Fprintf(&b, "Downloads: %d of %d used %s\n", q.Used, *q.Limit, periodText(q.Period))
+		}
+	}
+	fmt.Fprintf(&b, "Device:    %s\n", st.DeviceID)
+	return b.String()
+}

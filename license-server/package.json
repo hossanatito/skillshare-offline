@@ -1,0 +1,26 @@
+{
+  "name": "skillshare-offline-license-server",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "npm run build && wrangler dev",
+    "dev:dashboard": "vite",
+    "build": "vite build",
+    "typecheck": "tsc -p tsconfig.worker.json && tsc -p tsconfig.json",
+    "keygen": "node scripts/keygen.mjs",
+    "db:migrate:local": "wrangler d1 migrations apply licenses --local",
+    "db:migrate": "wrangler d1 migrations apply licenses --remote",
+    "deploy": "npm run build && wrangler d1 migrations apply licenses --remote && wrangler deploy"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261210.1",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "^5.9.3",
+    "vite": "^8.4.2",
+    "wrangler": "^4.173.1"
+  }
+}

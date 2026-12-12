@@ -1,0 +1,32 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "skillshare-offline-licenses",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "observability": { "enabled": true },
+  // The admin dashboard (built by `npm run build` into dist/) is served as
+  // static files. /api/* always reaches the Worker first.
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "licenses",
+      // Replace with the id `wrangler d1 create licenses` prints.
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "vars": {
+    // How long a signed license token stays good on a device before the app
+    // must check in with this server again (hours).
+    "TOKEN_TTL_HOURS": "24"
+  }
+  // Secrets (wrangler secret put …), never in this file:
+  //   ADMIN_PASSWORD  the dashboard's password
+  //   SIGNING_KEY     the Ed25519 private key from `npm run keygen`
+}

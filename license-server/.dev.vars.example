@@ -1,0 +1,4 @@
+# Local secrets for `wrangler dev`. Copy to .dev.vars (which git ignores).
+ADMIN_PASSWORD=change-me-please
+# The private key from `npm run keygen`
+SIGNING_KEY=

@@ -76,6 +76,9 @@ func (s *Service) cookies() (string, error) {
 // qualities are a convenience for the window: without them it offers the best
 // one, so their absence is no reason to give up on the class.
 func (s *Service) loadClass(ctx context.Context, courseURL, outputDir string) (*app.Class, []cloudflare.Resolution, error) {
+	if err := s.requireLicense(ctx); err != nil {
+		return nil, nil, err
+	}
 	cookies, err := s.cookies()
 	if err != nil {
 		return nil, nil, redact.Error(err)
@@ -122,6 +125,10 @@ func (s *Service) runClass(ctx context.Context, class *app.Class, o app.Options,
 	o.Cookies = cookies
 	o.Limiter = s.limiter
 
+	// The license server counts the download, and refuses it past the limit.
+	if err := s.consumeLicense(ctx, class.ID); err != nil {
+		return app.Result{}, err
+	}
 	if err := class.Prepare(); err != nil {
 		return app.Result{}, redact.Error(fmt.Errorf("failed to create course directory: %w", err))
 	}
