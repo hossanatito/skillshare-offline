@@ -17,7 +17,7 @@
       "binding": "DB",
       "database_name": "licenses",
       // Replace with the id `wrangler d1 create licenses` prints.
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "00c6dc23-adda-4ac6-92cf-6916dcb72bf7",
       "migrations_dir": "migrations"
     }
   ],

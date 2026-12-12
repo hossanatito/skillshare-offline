@@ -8,7 +8,7 @@ kept in a D1 database.
 ```
 license-server/
 ├── src/              the Worker: client API, admin API
-├── dashboard/        the admin dashboard (React + Vite), built into dist/
+├── dashboard/        the admin dashboard (React + Vite, built with Preact), into dist/
 ├── migrations/       the D1 schema
 └── scripts/keygen.mjs  makes the signing key pair
 ```
@@ -142,3 +142,10 @@ Error codes: `invalid_key`, `license_expired`, `license_suspended`,
 
 The token is `base64url(claims) "." base64url(ed25519 signature of the first part)`.
 `internal/license` in the app checks it.
+
+## Preact build
+
+The dashboard is written against React, but `vite.config.ts` aliases `react`
+and `react-dom` to `preact/compat`. That keeps the built bundle small (about
+47 KB instead of 250 KB) without changing any code. To build with real React,
+remove the `resolve.alias` block.
