@@ -8,6 +8,13 @@ on:
 permissions:
   contents: read
 
+# The license server the builds talk to, and its public key: repository
+# variables (Settings → Secrets and variables → Actions → Variables). See
+# license-server/README.md.
+env:
+  LICENSE_SERVER_URL: ${{ vars.LICENSE_SERVER_URL }}
+  LICENSE_PUBLIC_KEY: ${{ vars.LICENSE_PUBLIC_KEY }}
+
 jobs:
   check:
     name: Format, vet, test
@@ -66,7 +73,7 @@ jobs:
       - name: Build
         run: |
           cd gui
-          wails3 task build
+          wails3 task build LICENSE_SERVER_URL=$env:LICENSE_SERVER_URL LICENSE_PUBLIC_KEY=$env:LICENSE_PUBLIC_KEY
           cd ..
           New-Item -ItemType Directory -Force dist | Out-Null
           Copy-Item gui/bin/skillshare-dl-gui.exe dist/skillshare-dl-gui-windows-amd64.exe
@@ -80,3 +87,22 @@ jobs:
           name: skillshare-dl-gui-windows-amd64
           path: dist/skillshare-dl-gui-windows-amd64.exe
           if-no-files-found: error
+
+  license-server:
+    name: License server
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: license-server
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run build

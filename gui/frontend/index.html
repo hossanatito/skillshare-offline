@@ -280,6 +280,29 @@
 
                 <section class="group">
                     <div class="group-head">
+                        <h2>License</h2>
+                        <p>What your license allows, as the license server last confirmed it.</p>
+                    </div>
+                    <div class="group-body">
+                        <dl class="license-facts">
+                            <div><dt>Key</dt><dd id="l-key" class="path"></dd></div>
+                            <div><dt>Licensed to</dt><dd id="l-customer"></dd></div>
+                            <div><dt>Plan</dt><dd id="l-plan"></dd></div>
+                            <div><dt>Expires</dt><dd id="l-expires"></dd></div>
+                            <div><dt>Downloads</dt><dd id="l-quota"></dd></div>
+                            <div><dt>Checked</dt><dd id="l-checked"></dd></div>
+                        </dl>
+                        <div class="test-row">
+                            <button id="l-refresh" type="button">Check now</button>
+                            <button id="l-deactivate" class="danger" type="button">Deactivate this computer</button>
+                            <span id="l-result" class="help status" role="status"></span>
+                        </div>
+                        <p class="help">Deactivating frees this computer's place on the license, so the key can be used on another one.</p>
+                    </div>
+                </section>
+
+                <section class="group">
+                    <div class="group-head">
                         <h2>Sign-in</h2>
                         <p>Your Skillshare sign-in, exported from the browser you use it in.</p>
                     </div>
@@ -461,6 +484,20 @@
         </section>
     </div>
 </div>
+
+<!-- Until the app is activated, this is all there is. -->
+<section id="gate" class="gate" role="dialog" aria-modal="true" aria-labelledby="gate-title" hidden>
+    <form id="gate-form" class="gate-card" autocomplete="off">
+        <img src="/logo.svg" alt="" width="40" height="40"/>
+        <h1 id="gate-title">Activate Skillshare Offline</h1>
+        <p class="sub">Enter the license key you received. It ties this computer to your license.</p>
+        <input id="gate-key" type="text" spellcheck="false" aria-label="License key"
+               placeholder="SSO-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX"/>
+        <button id="gate-button" class="primary" type="submit">Activate</button>
+        <p id="gate-error" class="inline-error" role="alert" hidden></p>
+        <p class="gate-device">This computer: <span id="gate-device" class="path"></span></p>
+    </form>
+</section>
 
 <script type="module" src="/src/main.js"></script>
 </body>

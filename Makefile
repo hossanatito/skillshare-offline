@@ -2,7 +2,12 @@ BINARY_NAME := skillshare-dl
 GUI_NAME    := skillshare-dl-gui
 BUILD_DIR   := dist
 VERSION     ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
-LDFLAGS     := -s -w -X main.version=$(VERSION)
+# The license server and its public key (see license-server/README.md). They
+# are read from the environment too. A build without them can't be activated.
+LICENSE_SERVER_URL ?=
+LICENSE_PUBLIC_KEY ?=
+LICENSE_PKG := github.com/hossanatito/skillshare-offline/internal/license
+LDFLAGS     := -s -w -X main.version=$(VERSION) -X $(LICENSE_PKG).ServerURL=$(LICENSE_SERVER_URL) -X $(LICENSE_PKG).PublicKey=$(LICENSE_PUBLIC_KEY)
 
 # Target platform for `make dist-one` (defaults to this machine).
 GOOS   ?= $(shell go env GOOS)
@@ -52,7 +57,7 @@ gui-dev:
 
 # dist/skillshare-dl-gui-windows-amd64.exe, with VERSION stamped in
 gui-build:
-	cd gui && wails3 task build VERSION=$(VERSION)
+	cd gui && wails3 task build VERSION=$(VERSION) LICENSE_SERVER_URL=$(LICENSE_SERVER_URL) LICENSE_PUBLIC_KEY=$(LICENSE_PUBLIC_KEY)
 	mkdir -p $(BUILD_DIR)
 	cp gui/bin/$(GUI_NAME).exe $(BUILD_DIR)/$(GUI_NAME)-windows-amd64.exe
 

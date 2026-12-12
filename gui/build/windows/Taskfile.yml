@@ -26,7 +26,11 @@ tasks:
       # A release build is a window with no console behind it (-H windowsgui).
       # A dev build keeps the console, so log output is visible.
       VERSION: '{{.VERSION | default "dev"}}'
-      BUILD_FLAGS: '{{if eq .DEV "true"}}-buildvcs=false -ldflags "-X main.version={{.VERSION}}"{{else}}-tags production -trimpath -buildvcs=false -ldflags "-w -s -H windowsgui -X main.version={{.VERSION}}"{{end}}'
+      # The license server and its public key, from the environment or the
+      # command line (see license-server/README.md). Without them the app
+      # can't be activated.
+      LICENSE_FLAGS: '-X github.com/hossanatito/skillshare-offline/internal/license.ServerURL={{.LICENSE_SERVER_URL}} -X github.com/hossanatito/skillshare-offline/internal/license.PublicKey={{.LICENSE_PUBLIC_KEY}}'
+      BUILD_FLAGS: '{{if eq .DEV "true"}}-buildvcs=false -ldflags "-X main.version={{.VERSION}} {{.LICENSE_FLAGS}}"{{else}}-tags production -trimpath -buildvcs=false -ldflags "-w -s -H windowsgui -X main.version={{.VERSION}} {{.LICENSE_FLAGS}}"{{end}}'
     env:
       GOOS: windows
       CGO_ENABLED: '0'

@@ -980,3 +980,41 @@ button.danger:hover:not(:disabled) { background: var(--bad-soft); border-color: 
     .store-row { grid-template-columns: 44px minmax(0, 1fr) auto; }
     .store-actions { grid-column: 2 / -1; }
 }
+
+/* ---------- the activation form ----------
+   Covers the whole window until the app is activated. */
+.gate {
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    display: grid;
+    place-items: center;
+    padding: 24px;
+    background: color-mix(in srgb, var(--bg) 78%, transparent);
+    backdrop-filter: blur(14px);
+}
+.gate[hidden] { display: none; }
+.gate-card {
+    width: min(440px, 100%);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 32px;
+    border: 1px solid var(--panel-line);
+    border-radius: var(--r-panel);
+    background: var(--panel);
+    box-shadow: 0 24px 60px rgba(0, 0, 0, .35);
+}
+.gate-card img { margin-bottom: 4px; }
+.gate-card h1 { margin: 0; font-size: 20px; letter-spacing: -.02em; }
+.gate-card .sub { margin: 0 0 8px; color: var(--muted); }
+.gate-card input { font-family: var(--mono); font-size: 13.5px; letter-spacing: .02em; text-transform: uppercase; }
+.gate-card input::placeholder { text-transform: none; }
+.gate-card button { padding: 10px 14px; }
+.gate-card .inline-error { margin: 0; }
+.gate-device { margin: 6px 0 0; font-size: 12px; color: var(--faint); }
+.gate-device .path { font-size: 11.5px; color: var(--muted); }
+
+.license-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 24px; margin: 0; }
+.license-facts dt { font-size: 12px; color: var(--muted); }
+.license-facts dd { margin: 3px 0 0; font-size: 13.5px; overflow-wrap: anywhere; }

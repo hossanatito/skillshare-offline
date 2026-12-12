@@ -8,6 +8,13 @@ on:
 permissions:
   contents: write
 
+# The license server the builds talk to, and its public key: repository
+# variables (Settings → Secrets and variables → Actions → Variables). See
+# license-server/README.md.
+env:
+  LICENSE_SERVER_URL: ${{ vars.LICENSE_SERVER_URL }}
+  LICENSE_PUBLIC_KEY: ${{ vars.LICENSE_PUBLIC_KEY }}
+
 jobs:
   check:
     name: Format, vet, test
@@ -26,6 +33,14 @@ jobs:
 
       - name: Check
         run: make check
+
+      # A release without them could never be activated.
+      - name: Check the license settings
+        run: |
+          if [ -z "$LICENSE_SERVER_URL" ] || [ -z "$LICENSE_PUBLIC_KEY" ]; then
+            echo "::error::Set the repository variables LICENSE_SERVER_URL and LICENSE_PUBLIC_KEY (see license-server/README.md)"
+            exit 1
+          fi
 
   build:
     name: Build ${{ matrix.goos }}-${{ matrix.goarch }}
@@ -88,7 +103,7 @@ jobs:
       - name: Build
         run: |
           cd gui
-          wails3 task build VERSION=${{ github.ref_name }}
+          wails3 task build VERSION=${{ github.ref_name }} LICENSE_SERVER_URL=$env:LICENSE_SERVER_URL LICENSE_PUBLIC_KEY=$env:LICENSE_PUBLIC_KEY
           cd ..
           New-Item -ItemType Directory -Force dist | Out-Null
           Copy-Item gui/bin/skillshare-dl-gui.exe dist/skillshare-dl-gui-windows-amd64.exe

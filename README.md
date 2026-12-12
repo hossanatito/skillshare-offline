@@ -64,6 +64,27 @@ Or with `make`:
 - **CI** (`.github/workflows/ci.yml`) checks formatting and runs `go vet`, the tests and a build of every platform on each push and pull request. A second job does the same for the Windows desktop app on a Windows machine.
 - **Release** (`.github/workflows/release.yml`) runs the same checks, then builds binaries for Windows, Linux and macOS and publishes them whenever a tag like `v1.0.0` is pushed. Each binary reports that tag with `skillshare-dl version`. The Windows desktop app is published alongside them, as `skillshare-dl-gui-windows-amd64.zip`.
 
+## Activation
+
+The app needs a license key before it downloads anything. Each key has a
+validity (a day, a week, a month, a year, lifetime or a set number of days),
+a download limit (so many classes a day, week, month or year, or unlimited)
+and a number of computers it can be active on. The license server counts the
+downloads, and a class counts once per period however often it is resumed.
+
+```bash
+skillshare-dl activate SSO-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX   # this computer
+skillshare-dl license      # the plan, its expiry and the downloads left
+skillshare-dl deactivate   # frees this computer, to use the key on another
+```
+
+The desktop app asks for the key when it starts, and shows the license under
+*Settings → License*.
+
+Keys are made and managed in the admin dashboard of the license server, a
+Cloudflare Worker in [`license-server/`](license-server/README.md). That page
+also says how to deploy it and how to build the app against it.
+
 ## Usage
 
 1. **Login to Skillshare** in your browser.

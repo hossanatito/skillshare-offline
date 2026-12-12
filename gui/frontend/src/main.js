@@ -65,6 +65,92 @@ function showError(message, kind = "bad") {
 // showNote says how something went that isn't a failure.
 const showNote = (message) => showError(message, "note");
 
+// ---------- the license ----------
+// Until the app is activated, the activation form covers it and the rest of
+// the page takes no input. The app refuses downloads all the same; this only
+// says so up front.
+const PLANS = {lifetime: "Lifetime", daily: "Daily", weekly: "Weekly", monthly: "Monthly", yearly: "Yearly", custom: "Custom"};
+const PER = {day: "today", week: "this week", month: "this month", year: "this year", total: "in total"};
+const when = (ms) => new Date(ms).toLocaleString(undefined, {dateStyle: "medium", timeStyle: "short"});
+
+function quotaText(q) {
+    if (!q?.period) return "—";
+    if (q.limit == null) return `Unlimited (${q.used} ${PER[q.period] ?? ""})`;
+    let s = `${q.used} of ${q.limit} used ${PER[q.period] ?? ""}`;
+    if (q.resets_at) s += ` · resets ${when(q.resets_at)}`;
+    return s;
+}
+
+function renderLicense(lic) {
+    const locked = !lic.active;
+    const gate = $("gate");
+    if (gate.hidden !== !locked) {
+        gate.hidden = !locked;
+        document.querySelector(".shell").inert = locked;
+        if (locked) setTimeout(() => $("gate-key").focus(), 0);
+    }
+    $("gate-device").textContent = lic.deviceId ?? "";
+    if (locked) {
+        const configured = lic.configured !== false;
+        $("gate-key").disabled = $("gate-button").disabled = !configured;
+        // "Not activated" is what the form already says; anything else is news.
+        const problem = lic.problem && !/isn't activated/.test(lic.problem) ? lic.problem : "";
+        if (!$("gate-error").dataset.busy) {
+            $("gate-error").textContent = problem;
+            $("gate-error").hidden = !problem;
+        }
+    }
+    $("l-key").textContent = lic.key || "—";
+    $("l-customer").textContent = lic.customer || "—";
+    $("l-plan").textContent = PLANS[lic.plan] ?? (lic.plan || "—");
+    $("l-expires").textContent = lic.expiresAt ? when(lic.expiresAt) : lic.plan ? "Never" : "—";
+    $("l-quota").textContent = quotaText(lic.quota);
+    $("l-checked").textContent = lic.checkedAt ? when(lic.checkedAt) : "—";
+}
+
+function wireLicense() {
+    $("gate-form").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const key = $("gate-key").value.trim();
+        if (!key) return;
+        $("gate-button").disabled = true;
+        $("gate-button").textContent = "Activating…";
+        $("gate-error").dataset.busy = "1";
+        $("gate-error").hidden = true;
+        try {
+            const lic = await Service.ActivateLicense(key);
+            $("gate-key").value = "";
+            renderLicense(lic);
+        } catch (err) {
+            $("gate-error").textContent = text(err);
+            $("gate-error").hidden = false;
+        } finally {
+            delete $("gate-error").dataset.busy;
+            $("gate-button").disabled = false;
+            $("gate-button").textContent = "Activate";
+        }
+    });
+    $("l-refresh").addEventListener("click", async () => {
+        $("l-result").textContent = "Checking…";
+        try {
+            renderLicense(await Service.RefreshLicense());
+            $("l-result").textContent = "The license is good.";
+        } catch (err) {
+            $("l-result").textContent = text(err);
+        }
+    });
+    $("l-deactivate").addEventListener("click", async () => {
+        if (!confirm("Deactivate this computer? The app stops working here until it is activated again.")) return;
+        try {
+            await Service.DeactivateLicense();
+            $("l-result").textContent = "";
+            renderLicense(await Service.LicenseStatus());
+        } catch (err) {
+            $("l-result").textContent = text(err);
+        }
+    });
+}
+
 // ---------- the state the app sends ----------
 function showState(next) {
     // A class without lessons or resources comes without the lists, so they
@@ -76,6 +162,7 @@ function showState(next) {
     }
     state = next;
     applyTheme(next.settings.theme ?? "");
+    renderLicense(next.license ?? {});
     $("version").textContent = next.version === "dev" ? "" : "version " + next.version;
     renderBanners();
     renderJobs();
@@ -1263,6 +1350,8 @@ const typing = (el) => el instanceof HTMLElement && (el.isContentEditable || ["I
 
 function wireKeys() {
     document.addEventListener("keydown", (event) => {
+        // The activation form takes the keys while it is up.
+        if (!$("gate").hidden) return;
         if (event.key === "Escape") {
             if (document.fullscreenElement) return; // the browser leaves full screen
             if (logOpen) $("log-toggle").click();
@@ -1298,6 +1387,7 @@ function wireKeys() {
     });
     // Ctrl+V with nothing to type in adds the class whose address was copied.
     document.addEventListener("paste", (event) => {
+        if (!$("gate").hidden) return;
         if (typing(event.target) || typing(document.activeElement)) return;
         const pasted = event.clipboardData?.getData("text")?.trim();
         if (!pasted) return;
@@ -1330,6 +1420,7 @@ wireJobs();
 wireLog();
 wireNav();
 wireKeys();
+wireLicense();
 wireSettings();
 wireLibrary({
     show: showView,

@@ -10,6 +10,7 @@ import (
 
 	"github.com/hossanatito/skillshare-offline/internal/app"
 	"github.com/hossanatito/skillshare-offline/internal/desktop"
+	"github.com/hossanatito/skillshare-offline/internal/license"
 	"github.com/hossanatito/skillshare-offline/internal/queue"
 	"github.com/hossanatito/skillshare-offline/internal/settings"
 )
@@ -46,6 +47,9 @@ type State struct {
 	SignInExpires string `json:"signInExpires"`
 	// Covers are the addresses of the classes' pictures, by job ID.
 	Covers map[string]string `json:"covers"`
+	// License says whether the app is activated. The page shows nothing
+	// else until it is.
+	License license.Status `json:"license"`
 }
 
 // State returns everything the window shows. The page asks for it when it
@@ -78,6 +82,7 @@ func (s *Service) snapshot() State {
 	state.Jobs = s.queue.Views()
 	state.Covers = covers(state.Jobs)
 	state.Busy = s.queue.Busy()
+	state.License = s.licenseStatus()
 	return state
 }
 
