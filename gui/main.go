@@ -123,7 +123,6 @@ func main() {
 	go tray.follow(svc, stopped)
 	go svc.checkForUpdate(stopped)
 	go svc.keepHistory(stopped)
-	go svc.keepLicense(stopped)
 
 	if err := app.Run(); err != nil {
 		log.Fatalf("Could not start: %v", err)
