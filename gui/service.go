@@ -17,7 +17,6 @@ import (
 	"github.com/hossanatito/skillshare-offline/internal/app"
 	"github.com/hossanatito/skillshare-offline/internal/desktop"
 	"github.com/hossanatito/skillshare-offline/internal/library"
-	"github.com/hossanatito/skillshare-offline/internal/license"
 	"github.com/hossanatito/skillshare-offline/internal/queue"
 	"github.com/hossanatito/skillshare-offline/internal/redact"
 	"github.com/hossanatito/skillshare-offline/internal/settings"
@@ -40,7 +39,6 @@ type Service struct {
 	notes     *notifier         // shows Windows notifications; nil in tests
 	progress  *library.Progress // how far each lesson of the library was watched
 	limiter   *throttle.Limiter // the speed limit all downloads share
-	license   *license.Manager  // the activation; nil only in tests
 	closing   atomic.Bool       // the app is quitting: what stops now is no news
 	pageReady atomic.Bool       // the page asked for its first picture, so it listens now
 	dirty     atomic.Bool       // the page's picture of the app is out of date
@@ -60,7 +58,7 @@ type Service struct {
 // newService reads the settings and makes the list of classes, with the
 // classes in it that the last run left.
 func newService() *Service {
-	s := &Service{license: newLicense()}
+	s := &Service{}
 	if exe, err := os.Executable(); err == nil {
 		s.appDir = filepath.Dir(exe)
 	}
