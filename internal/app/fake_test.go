@@ -55,6 +55,7 @@ type fakeSkillshare struct {
 	files    map[string]string
 	requests []string
 	blocked  map[string]*blockedPath
+	closed   chan struct{}
 }
 
 // blockedPath is a file whose request waits until the client gives up.
@@ -65,9 +66,17 @@ type blockedPath struct {
 
 func newFakeSkillshare(t *testing.T) *fakeSkillshare {
 	t.Helper()
-	f := &fakeSkillshare{files: map[string]string{}, blocked: map[string]*blockedPath{}}
+	f := &fakeSkillshare{
+		files:   map[string]string{},
+		blocked: map[string]*blockedPath{},
+		closed:  make(chan struct{}),
+	}
 	f.Server = httptest.NewTLSServer(http.HandlerFunc(f.serve))
-	t.Cleanup(f.Close)
+	t.Cleanup(func() {
+		close(f.closed)
+		f.CloseClientConnections()
+		f.Close()
+	})
 	return f
 }
 
@@ -110,7 +119,10 @@ func (f *fakeSkillshare) serve(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte(body[:4]))
 		w.(http.Flusher).Flush()
 		block.once.Do(func() { close(block.arrived) })
-		<-r.Context().Done()
+		select {
+		case <-r.Context().Done():
+		case <-f.closed:
+		}
 		return
 	}
 	w.Write([]byte(body))
