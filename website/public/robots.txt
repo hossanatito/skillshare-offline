@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://skillshare-offline.cynoapps.workers.dev/sitemap.xml

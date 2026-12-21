@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en" data-type="software" data-radius="soft" data-buttons="pill" data-motion="on">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="page-type" content="software">
+  <meta name="site-kind" content="software">
+  <meta name="theme-color" content="#fbfcfb">
+
+  <title>Privacy Policy — Skillshare Offline for Windows</title>
+  <meta name="description" content="Skillshare Offline runs locally on your Windows PC with zero telemetry, zero analytics, and no user accounts. Read our full privacy policy.">
+  <link rel="canonical" href="https://skillshare-offline.cynoapps.workers.dev/privacy/">
+
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Skillshare Offline">
+  <meta property="og:title" content="Privacy Policy — Skillshare Offline">
+  <meta property="og:description" content="Local-first by design. Your cookies, class list, and downloaded videos stay on your Windows machine.">
+
+  <link rel="icon" type="image/svg+xml" href="/assets/img/logo.svg">
+  <link rel="icon" type="image/png" href="/assets/img/appicon.png">
+  <link rel="apple-touch-icon" href="/assets/img/appicon.png">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500;600&family=Geist:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+  <link rel="stylesheet" href="/assets/css/styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="site-header">
+    <div class="wrap nav-inner">
+      <a class="brand" href="/" aria-label="Skillshare Offline home">
+        <img src="/assets/img/logo.svg" alt="" width="28" height="28">
+        <strong>Skillshare</strong><span>Offline</span>
+      </a>
+
+      <nav aria-label="Primary">
+        <ul class="nav-links">
+          <li><a href="/#tour">Tour</a></li>
+          <li><a href="/#features">Features</a></li>
+          <li><a href="/#how-it-works">How it works</a></li>
+          <li><a href="/#download">Download</a></li>
+          <li><a href="/privacy/" aria-current="page">Privacy</a></li>
+        </ul>
+      </nav>
+
+      <div class="nav-actions">
+        <a class="btn btn-primary btn-sm" data-download-zip href="https://github.com/hossanatito/skillshare-offline/releases/download/v0.5.2/skillshare-dl-gui-windows-amd64.zip">
+          Download for Windows
+        </a>
+        <button class="menu-toggle" type="button" data-menu-toggle aria-label="Toggle navigation menu" aria-expanded="false" aria-controls="mobile-drawer">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" aria-hidden="true">
+            <path d="M4 7h16M4 17h16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <div class="mobile-drawer" id="mobile-drawer" data-mobile-drawer hidden>
+    <ul class="mobile-nav-list">
+      <li><a href="/#tour">Tour</a></li>
+      <li><a href="/#features">Features</a></li>
+      <li><a href="/#how-it-works">How it works</a></li>
+      <li><a href="/#download">Download</a></li>
+      <li><a href="/privacy/">Privacy</a></li>
+    </ul>
+    <a class="btn btn-accent" data-download-zip href="https://github.com/hossanatito/skillshare-offline/releases/download/v0.5.2/skillshare-dl-gui-windows-amd64.zip">
+      Download for Windows
+    </a>
+  </div>
+
+  <main id="main">
+    <section class="prose-hero">
+      <div class="wrap">
+        <div class="section-head" style="margin-bottom: 0;">
+          <span class="eyebrow">Privacy Policy</span>
+          <h1>Your classes and cookies never leave your PC.</h1>
+          <p class="lead">
+            Skillshare Offline is an open-source desktop application. It runs entirely on your Windows machine with no accounts, no analytics, and no remote servers operated by us.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <section class="prose-section">
+      <div class="wrap">
+        <div class="prose-layout">
+          <div class="prose-callout">
+            <strong>Plain summary:</strong> We do not collect, store, sell, or transmit your personal data, Skillshare cookies, download history, or crash logs. Everything stays on your computer unless you choose to share a log file in a GitHub bug report.
+          </div>
+
+          <article class="prose-block">
+            <h2>1. Data stored locally on your Windows PC</h2>
+            <p>To remember your settings and resume interrupted downloads, the desktop app stores small configuration files locally on your machine:</p>
+            <ul>
+              <li><code>%APPDATA%\skillshare-offline\settings.json</code> — Your output folder, quality ceiling, download hours, theme preference, and the local file path to your <code>cookies.txt</code>.</li>
+              <li><code>%APPDATA%\skillshare-offline\history.json</code> — Your list of queued and completed classes so they appear when you reopen the app.</li>
+              <li><code>%LOCALAPPDATA%\skillshare-offline\logs\</code> — Local activity logs (<code>gui.log</code>) and unexpected-exit logs (<code>crash.log</code>) for your own troubleshooting.</li>
+              <li><code>Videos\Skillshare\</code> (or your chosen folder) — Downloaded lesson videos, subtitles, cover images, library metadata, and class resources.</li>
+            </ul>
+            <p>You can remove any or all of these files at any time. Deleting the app folder and the directories above removes Skillshare Offline completely.</p>
+          </article>
+
+          <article class="prose-block">
+            <h2>2. Network connections made by the app</h2>
+            <p>Skillshare Offline only connects to the internet for two purposes:</p>
+            <ul>
+              <li><strong>Downloading classes you request:</strong> The app sends your local <code>cookies.txt</code> session headers directly to Skillshare and Cloudflare Streams to fetch lesson metadata, video streams, subtitles, and attachments. Your cookies are never transmitted to any third party or to the project authors.</li>
+              <li><strong>Checking for app updates:</strong> Once per startup, the app makes a read-only request to the public GitHub Releases API (<code>api.github.com</code>) to check whether a newer release tag is available. No user identifiers or system fingerprints are sent.</li>
+            </ul>
+          </article>
+
+          <article class="prose-block">
+            <h2>3. This website</h2>
+            <p>This landing page is a static site hosted on Cloudflare. It uses no advertising cookies, no behavioral tracking scripts, and no analytics beacons.</p>
+            <ul>
+              <li>When you load the page, your browser fetches the latest release version number and zip link from the public GitHub Releases API (<code>api.github.com</code>) so the download button stays current.</li>
+              <li>Cloudflare, as the hosting and edge network provider, may process standard HTTP request metadata (such as IP address and user agent) in accordance with Cloudflare's privacy policy to deliver and protect the site.</li>
+            </ul>
+          </article>
+
+          <article class="prose-block">
+            <h2>4. Open-source verification &amp; contact</h2>
+            <p>
+              Every line of Skillshare Offline is open source under the MIT License and can be audited on
+              <a href="https://github.com/hossanatito/skillshare-offline" target="_blank" rel="noopener noreferrer" style="color: var(--accent-ink); text-decoration: underline; text-underline-offset: 3px;">GitHub</a>.
+              If you have a privacy question or want to report a security concern, please open an issue on the
+              <a href="https://github.com/hossanatito/skillshare-offline/issues" target="_blank" rel="noopener noreferrer" style="color: var(--accent-ink); text-decoration: underline; text-underline-offset: 3px;">GitHub Issues page</a>.
+            </p>
+            <p style="font-size: 13.5px; color: var(--faint); margin-top: 8px;">Last updated: December 21, 2026</p>
+          </article>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <div class="footer-grid">
+        <div class="footer-brand-col">
+          <a class="brand" href="/">
+            <img src="/assets/img/logo.svg" alt="" width="26" height="26">
+            <strong>Skillshare</strong><span>Offline</span>
+          </a>
+          <p class="footer-desc">
+            A clean, open-source Windows desktop app for archiving your Skillshare classes and watching them offline.
+          </p>
+        </div>
+
+        <div class="footer-col">
+          <h3>Product</h3>
+          <ul>
+            <li><a href="/#tour">App Tour</a></li>
+            <li><a href="/#features">Features</a></li>
+            <li><a href="/#how-it-works">Setup Guide</a></li>
+            <li><a href="/#download">Download</a></li>
+          </ul>
+        </div>
+
+        <div class="footer-col">
+          <h3>Releases &amp; Code</h3>
+          <ul>
+            <li><a href="https://github.com/hossanatito/skillshare-offline/releases" target="_blank" rel="noopener noreferrer">GitHub Releases</a></li>
+            <li><a href="https://github.com/hossanatito/skillshare-offline" target="_blank" rel="noopener noreferrer">Source Repository</a></li>
+            <li><a href="https://github.com/hossanatito/skillshare-offline/issues" target="_blank" rel="noopener noreferrer">Report an Issue</a></li>
+          </ul>
+        </div>
+
+        <div class="footer-col">
+          <h3>Legal</h3>
+          <ul>
+            <li><a href="/privacy/">Privacy Policy</a></li>
+            <li><a href="https://github.com/hossanatito/skillshare-offline/blob/master/LICENSE" target="_blank" rel="noopener noreferrer">MIT License</a></li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="footer-bottom">
+        <span>For personal educational and archival use. Please support creators with a Skillshare subscription.</span>
+        <span>Not affiliated with Skillshare, Inc.</span>
+      </div>
+    </div>
+  </footer>
+
+  <script src="/assets/js/main.js" defer></script>
+</body>
+</html>

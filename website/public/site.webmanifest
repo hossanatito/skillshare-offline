@@ -1,0 +1,21 @@
+{
+  "name": "Skillshare Offline",
+  "short_name": "Skillshare Offline",
+  "description": "Free, open-source Windows desktop app to download and watch Skillshare classes offline.",
+  "start_url": "/",
+  "display": "browser",
+  "background_color": "#fbfcfb",
+  "theme_color": "#16a35b",
+  "icons": [
+    {
+      "src": "/assets/img/appicon.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "/assets/img/logo.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}
